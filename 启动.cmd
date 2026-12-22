@@ -1,3 +1,8 @@
 @echo off
 cd /d "%~dp0"
-start "" "node_modules\electron\dist\electron.exe" .
+if exist "src-tauri\target\release\daysdone.exe" (
+ start "" "src-tauri\target\release\daysdone.exe"
+) else (
+ set "PATH=%USERPROFILE%\.cargo\bin;%PATH%"
+ call npm.cmd start
+)

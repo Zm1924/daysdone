@@ -43,6 +43,12 @@ p,#list{font-size:14px;line-height:1.7;overflow-wrap:anywhere}
 
 [hidden]{display:none!important}
 header{position:sticky;top:0;z-index:2;padding:10px 0;background:linear-gradient(var(--bg) 65%,transparent)}
+/* Capacitor already reserves system bars and cutouts around the WebView. */
+.android main{margin-top:6px}
+.android dialog{max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px);overflow-y:auto}
+@media(max-height:480px){
+ .android main{margin-top:0;padding-top:12px}
+}
 .float{width:46px;height:46px;display:grid;place-items:center;padding:0;background:var(--surface);border-radius:50%;color:var(--text);box-shadow:0 5px 16px #164c3924,0 1px 3px #164c3912}
 .float svg{width:23px;height:23px;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;fill:none}
 .primary{background:var(--accent);color:var(--on)}

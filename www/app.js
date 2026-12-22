@@ -14,6 +14,85 @@
       __defProp(target2, name, { get: all[name], enumerable: true });
   };
 
+  // core.mjs
+  function statistics(task) {
+    const dates = Object.keys(task.days).filter((d) => task.days[d].done).sort();
+    let streak = 0, longest = 0, gap = 0, from = "", to = "", previous;
+    for (const [i, date] of dates.entries()) {
+      const day = Date.parse(date + "T00:00:00Z") / 864e5;
+      const distance = day - previous;
+      gap = Math.max(gap, previous === void 0 ? 0 : distance - 1);
+      streak = distance === 1 ? streak + 1 : 1;
+      if (streak > longest) {
+        longest = streak;
+        from = dates[i - streak + 1];
+        to = date;
+      }
+      previous = day;
+    }
+    return { count: dates.length, first: dates[0], last: dates.at(-1), longest, from, to, gap };
+  }
+  function deleteTask(state2, id) {
+    if (!state2.tasks.some((t) => t.id === id)) return state2;
+    return { ...state2, tasks: state2.tasks.filter((t) => t.id !== id), deletedIds: [...state2.deletedIds || [], id] };
+  }
+  function merge(local, remote) {
+    const result = structuredClone(local);
+    const date = /^\d{4}-\d{2}-\d{2}$/;
+    const check = (ok) => {
+      if (!ok) throw Error("\u8FDC\u7AEF\u6570\u636E\u683C\u5F0F\u5F02\u5E38\uFF0C\u5DF2\u505C\u6B62\u540C\u6B65");
+    };
+    check(remote?.version === 1 && Array.isArray(remote.tasks));
+    check(remote.deletedIds === void 0 || Array.isArray(remote.deletedIds));
+    const deleted = /* @__PURE__ */ new Set([...local.deletedIds || [], ...remote.deletedIds || []]);
+    for (const id of deleted) check(typeof id === "string" && /^[a-f0-9-]{36}$/.test(id));
+    if (deleted.size) {
+      result.deletedIds = [...deleted].sort();
+      result.tasks = result.tasks.filter((t) => !deleted.has(t.id));
+    }
+    for (const t of remote.tasks) {
+      if (deleted.has(t?.id)) continue;
+      check(/^[a-f0-9-]{36}$/.test(t?.id) && typeof t.name === "string" && date.test(t.start) && t.days && typeof t.days === "object" && !Array.isArray(t.days));
+      let item = result.tasks.find((x) => x.id === t.id);
+      if (!item) {
+        item = { id: t.id, name: t.name, start: t.start, days: {} };
+        result.tasks.push(item);
+      }
+      if (t.start < item.start) item.start = t.start;
+      for (const field of ["group", "note"]) {
+        if (t[field] === void 0) continue;
+        const value = t[field], old = item[field];
+        check(Number.isSafeInteger(value?.time) && typeof value.value === "string");
+        if (!old || value.time > old.time || value.time === old.time && value.value > old.value) item[field] = value;
+      }
+      for (const [day, v] of Object.entries(t.days)) {
+        check(date.test(day) && Number.isSafeInteger(v?.time) && typeof v.done === "boolean");
+        check(v.note === void 0 || typeof v.note === "string");
+        const old = item.days[day];
+        if (!old || v.time > old.time || v.time === old.time && !v.done) item.days[day] = v;
+      }
+    }
+    return result;
+  }
+  async function sync(local, send) {
+    for (let i = 0; i < 3; i++) {
+      const r = await send("GET", {});
+      if (![200, 404].includes(r.status)) throw Error("\u8BFB\u53D6\u5931\u8D25 HTTP " + r.status);
+      const fresh = r.status === 404;
+      const next = fresh ? local : merge(local, typeof r.data === "string" ? JSON.parse(r.data) : r.data);
+      const tag = Object.entries(r.headers).find(([k]) => k.toLowerCase() === "etag")?.[1];
+      if (!fresh && (!tag || tag.startsWith("W/"))) throw Error("\u670D\u52A1\u5668\u672A\u63D0\u4F9B\u5F3A ETag\uFF0C\u5DF2\u6682\u505C\u5199\u5165");
+      const put = await send("PUT", fresh ? { "If-None-Match": "*" } : { "If-Match": tag }, JSON.stringify(next));
+      if ([200, 201, 204].includes(put.status)) return next;
+      if (put.status !== 412) throw Error("\u5199\u5165\u5931\u8D25 HTTP " + put.status);
+    }
+    throw Error("\u53E6\u4E00\u53F0\u8BBE\u5907\u6B63\u5728\u66F4\u65B0\uFF0C\u8BF7\u91CD\u8BD5");
+  }
+  var init_core = __esm({
+    "core.mjs"() {
+    }
+  });
+
   // node_modules/@capacitor/core/dist/index.js
   var ExceptionCode, CapacitorException, getPlatformId, createCapacitor, initCapacitorGlobal, Capacitor, registerPlugin, WebPlugin, encode, decode, CapacitorCookiesPluginWeb, CapacitorCookies, readBlobAsBase64, normalizeHttpHeaders, buildUrlParams, buildRequestInit, CapacitorHttpPluginWeb, CapacitorHttp;
   var init_dist = __esm({
@@ -497,6 +576,12 @@
     }
   });
 
+  // node_modules/@capacitor/app/dist/esm/definitions.js
+  var init_definitions = __esm({
+    "node_modules/@capacitor/app/dist/esm/definitions.js"() {
+    }
+  });
+
   // node_modules/@capacitor/app/dist/esm/web.js
   var web_exports = {};
   __export(web_exports, {
@@ -544,99 +629,20 @@
     }
   });
 
-  // app.js
-  init_dist();
-
-  // core.mjs
-  function statistics(task) {
-    const dates = Object.keys(task.days).filter((d) => task.days[d].done).sort();
-    let streak = 0, longest = 0, gap = 0, from = "", to = "", previous;
-    for (const [i, date] of dates.entries()) {
-      const day = Date.parse(date + "T00:00:00Z") / 864e5;
-      const distance = day - previous;
-      gap = Math.max(gap, previous === void 0 ? 0 : distance - 1);
-      streak = distance === 1 ? streak + 1 : 1;
-      if (streak > longest) {
-        longest = streak;
-        from = dates[i - streak + 1];
-        to = date;
-      }
-      previous = day;
-    }
-    return { count: dates.length, first: dates[0], last: dates.at(-1), longest, from, to, gap };
-  }
-  function deleteTask(state2, id) {
-    if (!state2.tasks.some((t) => t.id === id)) return state2;
-    return { ...state2, tasks: state2.tasks.filter((t) => t.id !== id), deletedIds: [...state2.deletedIds || [], id] };
-  }
-  function merge(local, remote) {
-    const result = structuredClone(local);
-    const date = /^\d{4}-\d{2}-\d{2}$/;
-    const check = (ok) => {
-      if (!ok) throw Error("\u8FDC\u7AEF\u6570\u636E\u683C\u5F0F\u5F02\u5E38\uFF0C\u5DF2\u505C\u6B62\u540C\u6B65");
-    };
-    check(remote?.version === 1 && Array.isArray(remote.tasks));
-    check(remote.deletedIds === void 0 || Array.isArray(remote.deletedIds));
-    const deleted = /* @__PURE__ */ new Set([...local.deletedIds || [], ...remote.deletedIds || []]);
-    for (const id of deleted) check(typeof id === "string" && /^[a-f0-9-]{36}$/.test(id));
-    if (deleted.size) {
-      result.deletedIds = [...deleted].sort();
-      result.tasks = result.tasks.filter((t) => !deleted.has(t.id));
-    }
-    for (const t of remote.tasks) {
-      if (deleted.has(t?.id)) continue;
-      check(/^[a-f0-9-]{36}$/.test(t?.id) && typeof t.name === "string" && date.test(t.start) && t.days && typeof t.days === "object" && !Array.isArray(t.days));
-      let item = result.tasks.find((x) => x.id === t.id);
-      if (!item) {
-        item = { id: t.id, name: t.name, start: t.start, days: {} };
-        result.tasks.push(item);
-      }
-      if (t.start < item.start) item.start = t.start;
-      for (const field of ["group", "note"]) {
-        if (t[field] === void 0) continue;
-        const value = t[field], old = item[field];
-        check(Number.isSafeInteger(value?.time) && typeof value.value === "string");
-        if (!old || value.time > old.time || value.time === old.time && value.value > old.value) item[field] = value;
-      }
-      for (const [day, v] of Object.entries(t.days)) {
-        check(date.test(day) && Number.isSafeInteger(v?.time) && typeof v.done === "boolean");
-        check(v.note === void 0 || typeof v.note === "string");
-        const old = item.days[day];
-        if (!old || v.time > old.time || v.time === old.time && !v.done) item.days[day] = v;
-      }
-    }
-    return result;
-  }
-  async function sync(local, send) {
-    for (let i = 0; i < 3; i++) {
-      const r = await send("GET", {});
-      if (![200, 404].includes(r.status)) throw Error("\u8BFB\u53D6\u5931\u8D25 HTTP " + r.status);
-      const fresh = r.status === 404;
-      const next = fresh ? local : merge(local, typeof r.data === "string" ? JSON.parse(r.data) : r.data);
-      const tag = Object.entries(r.headers).find(([k]) => k.toLowerCase() === "etag")?.[1];
-      if (!fresh && (!tag || tag.startsWith("W/"))) throw Error("\u670D\u52A1\u5668\u672A\u63D0\u4F9B\u5F3A ETag\uFF0C\u5DF2\u6682\u505C\u5199\u5165");
-      const put = await send("PUT", fresh ? { "If-None-Match": "*" } : { "If-Match": tag }, JSON.stringify(next));
-      if ([200, 201, 204].includes(put.status)) return next;
-      if (put.status !== 412) throw Error("\u5199\u5165\u5931\u8D25 HTTP " + put.status);
-    }
-    throw Error("\u53E6\u4E00\u53F0\u8BBE\u5907\u6B63\u5728\u66F4\u65B0\uFF0C\u8BF7\u91CD\u8BD5");
-  }
-
   // node_modules/@capacitor/app/dist/esm/index.js
-  init_dist();
-  var App = registerPlugin("App", {
-    web: () => Promise.resolve().then(() => (init_web(), web_exports)).then((m) => new m.AppWeb())
+  var App;
+  var init_esm = __esm({
+    "node_modules/@capacitor/app/dist/esm/index.js"() {
+      init_dist();
+      init_definitions();
+      App = registerPlugin("App", {
+        web: () => Promise.resolve().then(() => (init_web(), web_exports)).then((m) => new m.AppWeb())
+      });
+    }
   });
 
   // app.js
-  init_dist();
-  var $ = (id) => document.getElementById(id);
-  var pad = (n) => String(n).padStart(2, "0");
-  var key = (d) => [d.getFullYear(), pad(d.getMonth() + 1), pad(d.getDate())].join("-");
-  var now = () => key(/* @__PURE__ */ new Date());
-  var selected = now();
-  var focusId = null;
-  var state = JSON.parse(localStorage.daysdone || '{"version":1,"tasks":[]}');
+  var app_exports = {};
   function save(next) {
     try {
       localStorage.daysdone = JSON.stringify(next);
@@ -655,9 +661,6 @@
     b.onclick = fn;
     return b;
   }
-  var page = "home";
-  var timer;
-  var target;
   function notify(msg) {
     clearTimeout(timer);
     $("toast").textContent = msg;
@@ -681,32 +684,10 @@
     else if (page === "home") App.minimizeApp();
     else show(["themes", "stats", "prefs", "settings"].includes(page) ? "options" : "home", true);
   }
-  if (Capacitor.isNativePlatform()) App.addListener("backButton", back);
-  $("back").onclick = back;
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && !$("create").open && page !== "home") back();
-  });
-  $("themeMenu").onclick = () => show("themes");
-  var palettes = document.querySelectorAll("[data-palette]");
   function applyTheme(name) {
     document.documentElement.dataset.theme = name;
     for (const option of palettes) option.setAttribute("aria-pressed", option.dataset.palette === name);
   }
-  applyTheme(localStorage.theme || "green");
-  for (const option of palettes) option.onclick = () => {
-    localStorage.theme = option.dataset.palette;
-    applyTheme(localStorage.theme);
-  };
-  $("statistics").onclick = () => show("stats");
-  $("menu").onclick = () => show("options");
-  $("connect").onclick = () => show("settings");
-  $("preferences").onclick = () => show("prefs");
-  for (const el of document.querySelectorAll("select")) {
-    el.value = localStorage.getItem("pref." + el.id) || el.value;
-    el.onchange = () => localStorage.setItem("pref." + el.id, el.value);
-  }
-  var view = localStorage.taskView === "groups" ? "groups" : "tasks";
-  var folded = /* @__PURE__ */ new Set();
   function element(tag, text) {
     const el = document.createElement(tag);
     el.textContent = text;
@@ -739,12 +720,6 @@
       root.append(card);
     }
   }
-  for (const id of ["groups", "tasks"]) $(id).onclick = () => {
-    view = id;
-    localStorage.taskView = id;
-    render();
-    enter($("list"), id === "groups" ? -12 : 12);
-  };
   function renderTasks(tasks) {
     for (const id of ["groups", "tasks"]) $(id).setAttribute("aria-pressed", view === id);
     const list = $("list");
@@ -810,7 +785,7 @@
     $("next").disabled = selected.slice(0, 7) >= now().slice(0, 7);
     const [y, m] = selected.split("-").map(Number);
     const focus = state.tasks.find((t) => t.id === focusId);
-    const start = new Date(y, m - 1, 1);
+    const start2 = new Date(y, m - 1, 1);
     const count = new Date(y, m, 0).getDate();
     $("month").textContent = y + " \u5E74 " + m + " \u6708";
     $("scope").textContent = focus ? "\u2039 \u5168\u90E8\u8BB0\u5F55\u3000/\u3000" + focus.name : "\u5168\u90E8\u8BB0\u5F55";
@@ -828,7 +803,7 @@
         selected = date;
         show("detail");
       });
-      if (i === 1) b.style.gridColumnStart = (start.getDay() - week + 7) % 7 + 1;
+      if (i === 1) b.style.gridColumnStart = (start2.getDay() - week + 7) % 7 + 1;
       b.disabled = date > now();
       b.setAttribute("aria-label", date + "\uFF0C" + n + " \u6761\u8BB0\u5F55");
       if (n && $("marker").value !== "off") {
@@ -845,26 +820,6 @@
     if ($("order").value === "name") tasks.sort((a, b) => a.name.localeCompare(b.name, "zh"));
     renderTasks(tasks);
   }
-  for (const [id, delta] of [["prev", -1], ["next", 1]]) $(id).onclick = () => {
-    const [y, m] = selected.split("-").map(Number);
-    selected = key(new Date(y, m - 1 + delta, 1));
-    if (selected > now()) selected = now();
-    render();
-    enter($("calendar"), delta * 15);
-  };
-  $("today").onclick = () => {
-    selected = now();
-    render();
-  };
-  $("scope").onclick = () => {
-    focusId = null;
-    render();
-  };
-  var editing;
-  var initial;
-  var groupInput = $("group");
-  var groupList = $("knownGroups");
-  var activeGroup = -1;
   function closeGroups() {
     groupList.hidden = true;
     groupInput.setAttribute("aria-expanded", "false");
@@ -900,35 +855,6 @@
     groupInput.setAttribute("aria-expanded", "true");
     groupList.scrollIntoView({ block: "nearest" });
   }
-  $("toggleGroup").onclick = () => {
-    groupInput.focus();
-    if (groupList.hidden) openGroups();
-    else closeGroups();
-  };
-  groupInput.onclick = () => openGroups();
-  groupInput.oninput = () => openGroups(groupInput.value.trim());
-  groupInput.onkeydown = (e) => {
-    if (e.key === "Escape" && !groupList.hidden) {
-      e.preventDefault();
-      closeGroups();
-    }
-    if (e.isComposing) return;
-    if (["ArrowDown", "ArrowUp"].includes(e.key)) {
-      e.preventDefault();
-      if (groupList.hidden) openGroups();
-      const n = groupList.childElementCount;
-      highlightGroup(e.key === "ArrowDown" ? (activeGroup + 1) % n : activeGroup <= 0 ? n - 1 : activeGroup - 1);
-    }
-    if (e.key === "Enter" && activeGroup >= 0) {
-      e.preventDefault();
-      groupList.children[activeGroup].click();
-    }
-    if (e.key === "Tab") closeGroups();
-  };
-  document.addEventListener("pointerdown", (e) => {
-    if (!e.target.closest(".picker")) closeGroups();
-  });
-  $("create").addEventListener("close", closeGroups);
   function fillTask(t) {
     closeGroups();
     $("group").value = t?.group?.value || "";
@@ -962,111 +888,6 @@
     $("create").showModal();
     if (t) $(date ? "daily" : "group").focus();
   }
-  $("name").oninput = () => {
-    const name = $("name").value.trim();
-    $("name").setCustomValidity("");
-    const t = state.tasks.find((x) => x.name === name);
-    if (t || initial.group || initial.note) fillTask(t);
-  };
-  $("add").onclick = () => openRecord(now());
-  $("record").onclick = () => openRecord(selected);
-  $("cancel").onclick = () => $("create").close();
-  $("deleteTask").onclick = () => {
-    const t = state.tasks.find((x) => x.id === editing);
-    if (!t || target) return;
-    $("deleteWarning").textContent = "\u5C06\u5220\u9664\u300C" + t.name + "\u300D\u53CA\u5176\u5168\u90E8 " + statistics(t).count + " \u6761\u8BB0\u5F55\u548C\u5907\u6CE8\u3002";
-    $("confirmDelete").showModal();
-  };
-  $("keepTask").onclick = () => $("confirmDelete").close();
-  $("removeTask").onclick = () => {
-    if (!editing || target) return;
-    if (save(deleteTask(state, editing))) {
-      $("confirmDelete").close();
-      $("create").close();
-      notify("\u4EFB\u52A1\u5DF2\u5220\u9664");
-    }
-  };
-  $("newTask").onsubmit = (e) => {
-    e.preventDefault();
-    const name = $("name").value.trim();
-    const next = structuredClone(state);
-    let t = next.tasks.find((x) => editing ? x.id === editing : x.name === name);
-    if (editing && !t) {
-      $("create").close();
-      notify("\u8BE5\u4EFB\u52A1\u5DF2\u5728\u5176\u4ED6\u8BBE\u5907\u5220\u9664");
-      return;
-    }
-    if (!name || !editing && t?.days[target]?.done) {
-      $("name").setCustomValidity(name ? "\u8FD9\u4E00\u5929\u5DF2\u7ECF\u8BB0\u5F55\u8FC7\u4E86\uFF0C\u8BF7\u5728\u65E5\u671F\u8BE6\u60C5\u4E2D\u7F16\u8F91\u3002" : "\u8BF7\u8F93\u5165\u4EFB\u52A1\u540D");
-      $("name").reportValidity();
-      return;
-    }
-    if (!t) {
-      t = { id: crypto.randomUUID(), name, start: target, days: {} };
-      next.tasks.push(t);
-    }
-    if (!editing || !target) for (const field of ["group", "note"]) {
-      const value = $(field).value.trim();
-      if (value !== initial[field]) t[field] = { value, time: Math.max(Date.now(), (t[field]?.time || 0) + 1) };
-    }
-    if (target) {
-      const old = t.days[target];
-      if (editing && !old?.done) {
-        $("create").close();
-        notify("\u8BB0\u5F55\u5DF2\u64A4\u9500");
-        return;
-      }
-      if (t.start > target) t.start = target;
-      t.days[target] = { done: true, note: $("daily").value.trim(), time: Math.max(Date.now(), (old?.time || 0) + 1) };
-      if (page === "home") {
-        selected = target;
-        focusId = null;
-      }
-    }
-    if (save(next)) {
-      $("create").close();
-      notify((editing ? "\u5DF2\u66F4\u65B0 \xB7 " : "\u5DF2\u8BB0\u5F55 \xB7 ") + name);
-    }
-  };
-  for (const id of ["url", "user"]) $(id).value = localStorage[id] || "";
-  $("cloud").onclick = async () => {
-    const cloud = $("cloud");
-    cloud.disabled = true;
-    const spin = cloud.querySelector("svg").animate([{ transform: "rotate(0deg)" }, { transform: "rotate(360deg)" }], { duration: 550, easing: "ease-in-out" });
-    const ready = $("sync").checkValidity();
-    if (ready) $("sync").requestSubmit();
-    await spin.finished;
-    cloud.disabled = false;
-    if (!ready && page === "home") show("settings");
-  };
-  $("sync").onsubmit = async (e) => {
-    e.preventDefault();
-    const submit = $("sync").querySelector(".primary");
-    if (submit.disabled) return;
-    submit.disabled = true;
-    $("status").textContent = "\u6B63\u5728\u540C\u6B65\u2026";
-    try {
-      const dir = new URL($("url").value);
-      if (dir.protocol !== "https:" || dir.username || dir.password || dir.search || dir.hash) throw Error("\u8BF7\u8F93\u5165 HTTPS \u76EE\u5F55\u5730\u5740");
-      localStorage.url = dir.href;
-      localStorage.user = $("user").value;
-      const url = dir.href.replace(/\/?$/, "/") + "daysdone-v1.json";
-      const auth = "Basic " + btoa(String.fromCharCode(...new TextEncoder().encode(localStorage.user + ":" + $("pass").value)));
-      const next = await sync(state, (method, headers, data) => {
-        const opts = { url, method, data, headers: { Authorization: auth, "Content-Type": "text/plain; charset=utf-8", ...headers }, responseType: "text", disableRedirects: true, connectTimeout: 15e3, readTimeout: 2e4 };
-        return window.dav ? window.dav(opts) : CapacitorHttp.request(opts);
-      });
-      if (!save(merge(state, next))) throw Error("\u672C\u5730\u4FDD\u5B58\u5931\u8D25");
-      $("status").textContent = "\u540C\u6B65\u6210\u529F \xB7 " + (/* @__PURE__ */ new Date()).toLocaleString();
-    } catch (err) {
-      $("status").textContent = "\u540C\u6B65\u5931\u8D25 \xB7 " + err.message;
-    } finally {
-      submit.disabled = false;
-      if (page !== "settings") notify($("status").textContent);
-    }
-  };
-  render();
-  var lastDay = now();
   function checkDate() {
     const today = now();
     if (lastDay === today) return;
@@ -1074,8 +895,247 @@
     lastDay = today;
     render();
   }
-  setInterval(checkDate, 3e4);
-  document.addEventListener("visibilitychange", checkDate);
+  var $, pad, key, now, selected, focusId, state, page, timer, target, palettes, view, folded, editing, initial, groupInput, groupList, activeGroup, lastDay;
+  var init_app = __esm({
+    "app.js"() {
+      init_dist();
+      init_core();
+      init_esm();
+      init_dist();
+      $ = (id) => document.getElementById(id);
+      pad = (n) => String(n).padStart(2, "0");
+      key = (d) => [d.getFullYear(), pad(d.getMonth() + 1), pad(d.getDate())].join("-");
+      now = () => key(/* @__PURE__ */ new Date());
+      selected = now();
+      focusId = null;
+      state = JSON.parse(localStorage.daysdone || '{"version":1,"tasks":[]}');
+      if (Capacitor.getPlatform() === "android") document.documentElement.classList.add("android");
+      page = "home";
+      if (Capacitor.isNativePlatform()) App.addListener("backButton", back);
+      $("back").onclick = back;
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && !$("create").open && page !== "home") back();
+      });
+      $("themeMenu").onclick = () => show("themes");
+      palettes = document.querySelectorAll("[data-palette]");
+      applyTheme(localStorage.theme || "green");
+      for (const option of palettes) option.onclick = () => {
+        localStorage.theme = option.dataset.palette;
+        applyTheme(localStorage.theme);
+      };
+      $("statistics").onclick = () => show("stats");
+      $("menu").onclick = () => show("options");
+      $("connect").onclick = () => show("settings");
+      $("preferences").onclick = () => show("prefs");
+      for (const el of document.querySelectorAll("select")) {
+        el.value = localStorage.getItem("pref." + el.id) || el.value;
+        el.onchange = () => localStorage.setItem("pref." + el.id, el.value);
+      }
+      view = localStorage.taskView === "groups" ? "groups" : "tasks";
+      folded = /* @__PURE__ */ new Set();
+      for (const id of ["groups", "tasks"]) $(id).onclick = () => {
+        view = id;
+        localStorage.taskView = id;
+        render();
+        enter($("list"), id === "groups" ? -12 : 12);
+      };
+      for (const [id, delta] of [["prev", -1], ["next", 1]]) $(id).onclick = () => {
+        const [y, m] = selected.split("-").map(Number);
+        selected = key(new Date(y, m - 1 + delta, 1));
+        if (selected > now()) selected = now();
+        render();
+        enter($("calendar"), delta * 15);
+      };
+      $("today").onclick = () => {
+        selected = now();
+        render();
+      };
+      $("scope").onclick = () => {
+        focusId = null;
+        render();
+      };
+      groupInput = $("group");
+      groupList = $("knownGroups");
+      activeGroup = -1;
+      $("toggleGroup").onclick = () => {
+        groupInput.focus();
+        if (groupList.hidden) openGroups();
+        else closeGroups();
+      };
+      groupInput.onclick = () => openGroups();
+      groupInput.oninput = () => openGroups(groupInput.value.trim());
+      groupInput.onkeydown = (e) => {
+        if (e.key === "Escape" && !groupList.hidden) {
+          e.preventDefault();
+          closeGroups();
+        }
+        if (e.isComposing) return;
+        if (["ArrowDown", "ArrowUp"].includes(e.key)) {
+          e.preventDefault();
+          if (groupList.hidden) openGroups();
+          const n = groupList.childElementCount;
+          highlightGroup(e.key === "ArrowDown" ? (activeGroup + 1) % n : activeGroup <= 0 ? n - 1 : activeGroup - 1);
+        }
+        if (e.key === "Enter" && activeGroup >= 0) {
+          e.preventDefault();
+          groupList.children[activeGroup].click();
+        }
+        if (e.key === "Tab") closeGroups();
+      };
+      document.addEventListener("pointerdown", (e) => {
+        if (!e.target.closest(".picker")) closeGroups();
+      });
+      $("create").addEventListener("close", closeGroups);
+      $("name").oninput = () => {
+        const name = $("name").value.trim();
+        $("name").setCustomValidity("");
+        const t = state.tasks.find((x) => x.name === name);
+        if (t || initial.group || initial.note) fillTask(t);
+      };
+      $("add").onclick = () => openRecord(now());
+      $("record").onclick = () => openRecord(selected);
+      $("cancel").onclick = () => $("create").close();
+      $("deleteTask").onclick = () => {
+        const t = state.tasks.find((x) => x.id === editing);
+        if (!t || target) return;
+        $("deleteWarning").textContent = "\u5C06\u5220\u9664\u300C" + t.name + "\u300D\u53CA\u5176\u5168\u90E8 " + statistics(t).count + " \u6761\u8BB0\u5F55\u548C\u5907\u6CE8\u3002";
+        $("confirmDelete").showModal();
+      };
+      $("keepTask").onclick = () => $("confirmDelete").close();
+      $("removeTask").onclick = () => {
+        if (!editing || target) return;
+        if (save(deleteTask(state, editing))) {
+          $("confirmDelete").close();
+          $("create").close();
+          notify("\u4EFB\u52A1\u5DF2\u5220\u9664");
+        }
+      };
+      $("newTask").onsubmit = (e) => {
+        e.preventDefault();
+        const name = $("name").value.trim();
+        const next = structuredClone(state);
+        let t = next.tasks.find((x) => editing ? x.id === editing : x.name === name);
+        if (editing && !t) {
+          $("create").close();
+          notify("\u8BE5\u4EFB\u52A1\u5DF2\u5728\u5176\u4ED6\u8BBE\u5907\u5220\u9664");
+          return;
+        }
+        if (!name || !editing && t?.days[target]?.done) {
+          $("name").setCustomValidity(name ? "\u8FD9\u4E00\u5929\u5DF2\u7ECF\u8BB0\u5F55\u8FC7\u4E86\uFF0C\u8BF7\u5728\u65E5\u671F\u8BE6\u60C5\u4E2D\u7F16\u8F91\u3002" : "\u8BF7\u8F93\u5165\u4EFB\u52A1\u540D");
+          $("name").reportValidity();
+          return;
+        }
+        if (!t) {
+          t = { id: crypto.randomUUID(), name, start: target, days: {} };
+          next.tasks.push(t);
+        }
+        if (!editing || !target) for (const field of ["group", "note"]) {
+          const value = $(field).value.trim();
+          if (value !== initial[field]) t[field] = { value, time: Math.max(Date.now(), (t[field]?.time || 0) + 1) };
+        }
+        if (target) {
+          const old = t.days[target];
+          if (editing && !old?.done) {
+            $("create").close();
+            notify("\u8BB0\u5F55\u5DF2\u64A4\u9500");
+            return;
+          }
+          if (t.start > target) t.start = target;
+          t.days[target] = { done: true, note: $("daily").value.trim(), time: Math.max(Date.now(), (old?.time || 0) + 1) };
+          if (page === "home") {
+            selected = target;
+            focusId = null;
+          }
+        }
+        if (save(next)) {
+          $("create").close();
+          notify((editing ? "\u5DF2\u66F4\u65B0 \xB7 " : "\u5DF2\u8BB0\u5F55 \xB7 ") + name);
+        }
+      };
+      for (const id of ["url", "user"]) $(id).value = localStorage[id] || "";
+      $("cloud").onclick = async () => {
+        const cloud = $("cloud");
+        cloud.disabled = true;
+        const spin = cloud.querySelector("svg").animate([{ transform: "rotate(0deg)" }, { transform: "rotate(360deg)" }], { duration: 550, easing: "ease-in-out" });
+        const ready = $("sync").checkValidity();
+        if (ready) $("sync").requestSubmit();
+        await spin.finished;
+        cloud.disabled = false;
+        if (!ready && page === "home") show("settings");
+      };
+      $("sync").onsubmit = async (e) => {
+        e.preventDefault();
+        const submit = $("sync").querySelector(".primary");
+        if (submit.disabled) return;
+        submit.disabled = true;
+        $("status").textContent = "\u6B63\u5728\u540C\u6B65\u2026";
+        try {
+          const dir = new URL($("url").value);
+          if (dir.protocol !== "https:" || dir.username || dir.password || dir.search || dir.hash) throw Error("\u8BF7\u8F93\u5165 HTTPS \u76EE\u5F55\u5730\u5740");
+          localStorage.url = dir.href;
+          localStorage.user = $("user").value;
+          const url = dir.href.replace(/\/?$/, "/") + "daysdone-v1.json";
+          const auth = "Basic " + btoa(String.fromCharCode(...new TextEncoder().encode(localStorage.user + ":" + $("pass").value)));
+          const next = await sync(state, (method, headers, data) => {
+            const opts = { url, method, data, headers: { Authorization: auth, "Content-Type": "text/plain; charset=utf-8", ...headers }, responseType: "text", disableRedirects: true, connectTimeout: 15e3, readTimeout: 2e4 };
+            return window.dav ? window.dav(opts) : CapacitorHttp.request(opts);
+          });
+          if (!save(merge(state, next))) throw Error("\u672C\u5730\u4FDD\u5B58\u5931\u8D25");
+          $("status").textContent = "\u540C\u6B65\u6210\u529F \xB7 " + (/* @__PURE__ */ new Date()).toLocaleString();
+        } catch (err) {
+          $("status").textContent = "\u540C\u6B65\u5931\u8D25 \xB7 " + err.message;
+        } finally {
+          submit.disabled = false;
+          if (page !== "settings") notify($("status").textContent);
+        }
+      };
+      render();
+      lastDay = now();
+      setInterval(checkDate, 3e4);
+      document.addEventListener("visibilitychange", checkDate);
+    }
+  });
+
+  // desktop.js
+  init_core();
+  var invoke = window.__TAURI__?.core.invoke;
+  if (invoke) {
+    const dialog = document.getElementById("create");
+    dialog.addEventListener("beforetoggle", (event) => {
+      if (event.newState !== "open") return;
+      dialog.closedBy = document.getElementById("groupLabel").hidden ? "closerequest" : "any";
+      dialog.classList.toggle("task-motion", dialog.closedBy === "any");
+    });
+    window.dav = (opts) => invoke("dav", { opts }).catch((error) => {
+      throw new Error(String(error));
+    });
+    document.getElementById("github").onclick = (event) => {
+      event.preventDefault();
+      invoke("open_project").catch(() => alert("\u65E0\u6CD5\u6253\u5F00\u9879\u76EE\u4ED3\u5E93"));
+    };
+  }
+  async function start() {
+    if (invoke && !localStorage.getItem("legacyImported")) {
+      try {
+        const raw = await invoke("legacy_data");
+        if (raw) {
+          const old = JSON.parse(raw);
+          if (old.daysdone) {
+            const data = merge(JSON.parse(localStorage.daysdone || '{"version":1,"tasks":[]}'), JSON.parse(old.daysdone));
+            localStorage.daysdone = JSON.stringify(data);
+          }
+          for (const key2 of ["theme", "taskView", "pref.week", "pref.order", "pref.marker", "url", "user"]) {
+            if (typeof old[key2] === "string" && localStorage.getItem(key2) === null) localStorage.setItem(key2, old[key2]);
+          }
+          localStorage.legacyImported = "1";
+        }
+      } catch {
+        alert("\u65E7\u7248\u6570\u636E\u5BFC\u5165\u5931\u8D25\u3002\u65E7\u7248\u6570\u636E\u4ECD\u4FDD\u7559\uFF0C\u8BF7\u68C0\u67E5\u8FC1\u79FB\u6587\u4EF6\u3002");
+      }
+    }
+    await Promise.resolve().then(() => (init_app(), app_exports));
+  }
+  start();
 })();
 /*! Bundled license information:
 

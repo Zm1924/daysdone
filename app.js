@@ -21,6 +21,7 @@ function button(label,fn){
 }
 import {App} from '@capacitor/app'
 import {Capacitor} from '@capacitor/core'
+if(Capacitor.getPlatform()==='android')document.documentElement.classList.add('android')
 let page='home',timer,target
 function notify(msg){
  clearTimeout(timer)

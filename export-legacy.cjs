@@ -1,0 +1,16 @@
+// Run once with Electron 45 after closing DaysDone v0.1.
+const {app,BrowserWindow}=require('electron')
+const fs=require('node:fs')
+const path=require('node:path')
+const profile=path.join(app.getPath('appData'),'daysdone')
+app.setPath('userData',profile)
+if(!app.requestSingleInstanceLock())throw Error('请先退出旧版每日完成')
+app.whenReady().then(async()=>{
+ const win=new BrowserWindow({show:false,webPreferences:{sandbox:true}})
+ await win.loadFile(path.join(__dirname,'legacy.html'))
+ const data=await win.webContents.executeJavaScript(`Object.fromEntries(['daysdone','theme','taskView','pref.marker','pref.week','pref.order','url','user'].filter(k=>localStorage.getItem(k)!==null).map(k=>[k,localStorage.getItem(k)]))`)
+ if(data.daysdone)JSON.parse(data.daysdone)
+ if(Object.keys(data).length)fs.writeFileSync(path.join(profile,'migration-v1.json'),JSON.stringify(data),{flag:'wx'})
+ console.log('已导出字段',Object.keys(data))
+ app.quit()
+}).catch(err=>{console.error(err);app.exit(1)})

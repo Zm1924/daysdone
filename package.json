@@ -1,13 +1,12 @@
 {
   "name": "daysdone",
-  "version": "0.1.0",
-  "main": "main.cjs",
+  "version": "0.2.0",
   "scripts": {
-    "start": "electron .",
-    "build": "esbuild app.js --bundle --outfile=www/app.js",
+    "start": "node tauri.cjs dev",
+    "build": "esbuild desktop.js --bundle --outfile=www/app.js",
     "android": "npm run build && cap sync android",
     "test": "node --test test.mjs",
-    "windows": "npm run build && electron-builder --win --dir --x64 && makensis portable.nsi"
+    "windows": "node tauri.cjs build --no-bundle"
   },
   "dependencies": {
     "@capacitor/android": "^7.6.11",
@@ -16,28 +15,10 @@
   },
   "devDependencies": {
     "@capacitor/cli": "^7.6.11",
-    "electron": "^45.8.2",
-    "electron-builder": "^26.18.0",
+    "@tauri-apps/cli": "^2.13.1",
     "esbuild": "^0.28.2",
     "playwright-core": "^1.66.1"
   },
   "description": "每日完成 · 按日期记录做过的事",
-  "author": "Zm1924",
-  "build": {
-    "appId": "com.daysdone.app",
-    "electronDist": "node_modules/electron/dist",
-    "directories": {
-      "output": "dist/windows"
-    },
-    "files": [
-      "main.cjs",
-      "preload.cjs",
-      "www/**/*",
-      "!node_modules/**/*"
-    ],
-    "win": {
-      "signAndEditExecutable": false,
-      "artifactName": "DaysDone-${version}-win-x64.exe"
-    }
-  }
+  "author": "Zm1924"
 }

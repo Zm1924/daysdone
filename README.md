@@ -1,6 +1,12 @@
 # 每日完成 DaysDone
 
-从 [GitHub Releases](https://github.com/Zm1924/daysdone/releases/latest) 下载 Windows x64 便携版 EXE 或 Android APK。Windows 版双击运行，首次启动需要等待解压。记录保存在当前用户的应用数据目录中。Windows 文件未做代码签名。
+Windows 客户端自 0.2.0 起采用 Tauri 2、Rust 和系统 WebView2，双击 daysdone.exe 直接运行。记录保存在当前用户的 WebView2 应用数据目录中。Windows 文件未做代码签名。Android 继续使用 Capacitor，共用 www 前端和 WebDAV 数据格式。[已发布版本](https://github.com/Zm1924/daysdone/releases)
+
+## 从 Windows 0.1.0 迁移
+
+旧版 Electron 与 WebView2 的本地存储相互独立。可先在旧版完成 WebDAV 同步，再在新版同步。仅需同步任务时可直接使用此方式。
+
+如需本地迁移，退出旧版，在源码目录使用 Electron 45 运行 export-legacy.cjs，例如执行 npx --yes electron@45 export-legacy.cjs。该工具只用于一次性导出，不参与 Tauri 构建。它会在 %APPDATA%\daysdone 中创建 migration-v1.json，包含任务、偏好和 WebDAV 地址及用户名，不含密码，不覆盖已有导出文件。请妥善保管此明文文件。下次启动新版时会合并任务，并填入尚未设置的偏好。导入成功后不会重复导入，旧版数据原样保留。
 
 ## 记录
 
@@ -37,11 +43,11 @@
 
 ## 开发
 
-- 源码运行使用 Node.js 24，依次执行 npm ci、node node_modules/electron/install.js、npm run build、npm start。之后也可以双击「启动.cmd」。
-- Windows 打包需要在 PATH 中提供 NSIS 3 的 makensis。执行 npm run windows，单文件便携版输出到 dist/windows。
+- Windows 构建需要 Node.js 24、Rust stable MSVC、Visual Studio C++ x64 构建工具、Windows SDK 和 WebView2。确保 %USERPROFILE%\.cargo\bin 在 PATH 中。
+- 在工程根目录执行 npm ci 和 npm start 运行开发版。执行 npm run windows 构建内嵌前端的 src-tauri/target/release/daysdone.exe。「启动.cmd」优先启动已编译的 EXE，修改代码后请重新构建。
 - Android 发布版需要运行 npm run android 并在 android 目录执行 .\gradlew.bat assembleRelease。使用 Android SDK Build Tools 的 zipalign 和 apksigner 对未签名的 APK 对齐、签名和验证。更新安装需沿用原签名密钥并递增 versionCode。
 
 - 修改 app.js 或 core.mjs 后运行 npm run build。页面和样式位于 www。
-- npm test 运行同步逻辑测试。node smoke.mjs 使用临时用户目录运行 Windows 界面测试。
+- npm test 运行同步逻辑测试。构建 Windows 版本后，退出客户端再执行 node smoke.mjs，用临时 WebView2 数据目录测试实际 EXE。
 - 安卓使用 JDK 21、Android SDK 35。配置 ANDROID_HOME 或 android/local.properties 后执行 npm run android，再进入 android 目录运行 .\gradlew.bat assembleDebug。调试包位于 app/build/outputs/apk/debug/app-debug.apk。也可用 Android Studio 打开 android 目录。
 - 安卓首次调试建议使用测试目录，依次验证 Windows 上传、安卓拉取、安卓取消并同步、Windows 再次同步。

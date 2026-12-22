@@ -13,3 +13,6 @@ dist/
 local.properties
 daysdone-v1.json
 .idea/
+
+src-tauri/target/
+src-tauri/gen/
