@@ -4,10 +4,43 @@ import {mkdtemp} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 const dir=await mkdtemp(join(tmpdir(),'daysdone-'))
-const app=await _electron.launch({args:['.', '--user-data-dir='+dir,'--disable-gpu'],timeout:15000})
+const packaged=process.env.DAYSDONE_TEST_EXE
+const app=await _electron.launch({
+ executablePath:packaged||undefined,
+ args:[...(packaged?[]:['.']),'--user-data-dir='+dir,'--disable-gpu'],
+ timeout:30000
+})
 try{
  const w=await app.firstWindow()
  w.setDefaultTimeout(5000)
+ await w.click('#add')
+ await w.fill('#name','临时任务')
+ const dialog=w.locator('#create')
+ await dialog.click({position:{x:10,y:32}})
+ assert.ok(await dialog.isVisible())
+ await dialog.evaluate(el=>{
+  el.addEventListener('transitionrun',e=>{
+   if(e.target!==el||el.open||e.propertyName!=='opacity'||e.pseudoElement)return
+   function sample(){
+    const style=getComputedStyle(el)
+    if(style.display==='none')return
+    if(+style.opacity>0&&+style.opacity<1)window.taskFaded=true
+    else requestAnimationFrame(sample)
+   }
+   requestAnimationFrame(sample)
+  })
+ })
+ await w.mouse.click(5,5)
+ await dialog.waitFor({state:'hidden'})
+ if(await w.evaluate(()=>matchMedia('(prefers-reduced-motion:no-preference)').matches)){
+  await w.waitForFunction(()=>window.taskFaded)
+ }
+ for(const cancel of [()=>w.keyboard.press('Escape'),()=>w.click('#cancel')]){
+  await w.click('#add')
+  await cancel()
+  await dialog.waitFor({state:'hidden'})
+ }
+ assert.equal(await w.locator('#list article').count(),0)
  await w.click('#add')
  await w.fill('#name','阅读')
  await w.fill('#group','学习')
@@ -18,6 +51,8 @@ try{
  await w.click('#calendar .current.dot')
  assert.match(await w.innerText('#entries span'),/阅读[\s\S]*睡前看书[\s\S]*第 5 章/)
  await w.click('#entries button:first-of-type')
+ await w.mouse.click(5,5)
+ assert.ok(await dialog.isVisible())
  await w.fill('#daily','第 6 章')
  await w.click('#submitRecord')
  assert.equal(await w.innerText('#entries p'),'第 6 章')
@@ -27,6 +62,11 @@ try{
  assert.equal(await w.locator('#list article').count(),0)
  await w.click('.groupTitle')
  await w.click('#list article button:nth-child(2)')
+ await w.fill('#note','未保存的修改')
+ await w.mouse.click(5,5)
+ await dialog.waitFor({state:'hidden'})
+ await w.click('#list article button:nth-child(2)')
+ assert.equal(await w.inputValue('#note'),'睡前看书')
  await w.click('#toggleGroup')
  await w.click('[role=option]:first-child')
  assert.equal(await w.inputValue('#group'),'')

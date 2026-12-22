@@ -1,6 +1,6 @@
 # 每日完成 DaysDone
 
-Windows 双击「启动.cmd」。本目录已安装依赖。迁移源码到新电脑时使用 Node.js 24，执行 npm ci、node node_modules/electron/install.js、npm run build、npm start。
+从 [GitHub Releases](https://github.com/Zm1924/daysdone/releases/latest) 下载 Windows x64 便携版 EXE 或 Android APK。Windows 版双击运行，首次启动需要等待解压。记录保存在当前用户的应用数据目录中。Windows 文件未做代码签名。
 
 ## 记录
 
@@ -36,6 +36,10 @@ Windows 双击「启动.cmd」。本目录已安装依赖。迁移源码到新�
 目录下的 daysdone-v1.json 是明文任务数据，请限制目录访问权限。地址和用户名保存在本地，密码不写入应用存储。同一任务同一天的修改按设备时间取较新值，请保持两端系统时间准确。同步时发生的本地新修改请再次同步。
 
 ## 开发
+
+- 源码运行使用 Node.js 24，依次执行 npm ci、node node_modules/electron/install.js、npm run build、npm start。之后也可以双击「启动.cmd」。
+- Windows 打包需要在 PATH 中提供 NSIS 3 的 makensis。执行 npm run windows，单文件便携版输出到 dist/windows。
+- Android 发布版需要运行 npm run android 并在 android 目录执行 .\gradlew.bat assembleRelease。使用 Android SDK Build Tools 的 zipalign 和 apksigner 对未签名的 APK 对齐、签名和验证。更新安装需沿用原签名密钥并递增 versionCode。
 
 - 修改 app.js 或 core.mjs 后运行 npm run build。页面和样式位于 www。
 - npm test 运行同步逻辑测试。node smoke.mjs 使用临时用户目录运行 Windows 界面测试。
