@@ -4,19 +4,41 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'">
 <title>每日完成</title><link rel="stylesheet" href="style.css">
 <body><main>
-<header><b><i>✓</i> 每日完成</b><button id="cloud">↻　同步</button></header>
+<div id="home">
+<header>
+<button class="float" id="menu" aria-label="菜单"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+<b>每日完成</b>
+<button class="float" id="cloud" aria-label="同步"><svg viewBox="0 0 24 24"><path d="M20 10a8.3 8.3 0 1 0 0 5M20 4v6h-6"/></svg></button>
+</header>
 <section>
 <nav><button id="prev" aria-label="上个月">‹</button><strong id="month"></strong><button id="next" aria-label="下个月">›</button><button id="today">今天</button></nav>
-<div class="line"><button id="scope"></button><small id="summary"></small></div>
+<div class="line"><button id="scope"></button><small>点击日期查看记录</small></div>
 <div id="calendar"></div>
-<footer>未完成 <em></em> 部分完成 <em></em> 全部完成 <em></em></footer>
 </section>
-<div class="line"><strong id="day"></strong><button class="primary" id="add">＋ 新建任务</button></div>
+<div class="line"><strong>我的任务</strong><button class="primary" id="add">＋ 记一件事</button></div>
 <div id="list"></div>
-</main>
-<dialog id="create"><form id="newTask"><h3>新建每日任务</h3><input id="name" required maxlength="50" placeholder="例如，阅读 20 分钟"><p id="from"></p><button class="primary">创建</button><button type="button">取消</button></form></dialog>
-<dialog id="settings"><form id="sync"><h3>WebDAV 同步</h3><p>两端填写同一个已有目录。密码仅在本次打开期间保留。</p>
+</div>
+<div id="sub" hidden>
+<nav><button id="back" aria-label="返回">‹</button><strong id="title"></strong></nav>
+<div id="detail" hidden>
+<div class="line"><strong>这天做了什么</strong><button class="primary" id="record">＋ 记一件事</button></div>
+<div id="entries"></div></div>
+<section id="options" hidden>
+<button id="connect">连接 WebDAV <span>›</span></button>
+<button id="preferences">设置 <span>›</span></button>
+</section>
+<section id="prefs" hidden>
+<label>每周开始于<select id="week"><option value="1">周一</option><option value="0">周日</option></select></label>
+<label>日历标记<select id="marker"><option value="dot">圆点</option><option value="count">记录条数</option><option value="off">隐藏</option></select></label>
+<label>任务排序<select id="order"><option value="recent">最近记录</option><option value="name">名称</option><option value="original">创建顺序</option></select></label>
+<p>这些设置自动保存在当前设备上。</p>
+</section>
+<section id="settings" hidden><form id="sync"><p>两端填写同一个已有目录。密码仅在本次打开期间保留。</p>
 <label>目录地址<input id="url" type="url" placeholder="https://example.com/dav/" required></label>
 <label>用户名<input id="user" required></label><label>应用密码<input id="pass" type="password" required></label>
-<p id="status" role="status"></p><button class="primary">立即同步</button><button type="button">关闭</button></form></dialog>
+<p id="status" role="status"></p><button class="primary">连接并同步</button></form></section>
+</div>
+</main>
+<dialog id="create"><form id="newTask"><h3 id="from"></h3><input id="name" required maxlength="50" placeholder="做了什么？" autocomplete="off"><div id="choices"></div><button class="primary">保存记录</button><button type="button" id="cancel">取消</button></form></dialog>
+<div id="toast" role="status" hidden></div>
 <script src="app.js"></script></body></html>
