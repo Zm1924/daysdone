@@ -1,0 +1,15 @@
+node_modules/
+.npm/
+.electron/
+dist/
+.gradle/
+*.log
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+*.pem
+local.properties
+daysdone-v1.json
+.idea/

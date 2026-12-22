@@ -1,0 +1,41 @@
+*{box-sizing:border-box}
+body{margin:0;background:#f3f6f4;color:#183831;font:15px "Microsoft YaHei",sans-serif}
+main{max-width:760px;margin:auto;padding:24px 20px 60px}
+header,nav,.line,article,footer{display:flex;align-items:center;gap:10px}
+header,.line{justify-content:space-between;margin-bottom:16px}
+header b{font-size:21px}
+i{display:inline-grid;place-items:center;color:white;background:#16775e;width:34px;height:34px;border-radius:12px;font-style:normal}
+button,input{color:inherit;font:inherit;border:0;border-radius:10px;padding:10px 14px;background:transparent}
+button{cursor:pointer}
+button:hover:enabled,#cloud,#today{background:#e4eee9;color:#146950}
+section,article,dialog{border:1px solid #dfe9e3;background:white;border-radius:20px;padding:22px;box-shadow:0 4px 18px #193f3005}
+section{margin-bottom:22px}
+nav{margin-bottom:15px}
+nav button{font-size:24px;padding:3px 12px}
+strong{font-size:17px}
+#today{margin-left:auto;font-size:14px;padding:8px 14px}
+#scope{padding:0;color:#157056;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+small,footer,p,#list{color:#697e76}
+small{white-space:nowrap}
+#calendar{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;text-align:center}
+#calendar small{padding:6px}
+#calendar button{height:44px;padding:0;font-weight:500;font-variant-numeric:tabular-nums}
+#calendar button:disabled{color:#b3c0bb}
+.current{color:#007454;font-weight:bold!important;text-decoration:underline;text-underline-offset:4px}
+.none,em{background:#eef2f0}
+.part,em:nth-child(2){background:#a9e3cd}
+.full,em:last-child,.primary,.done .tick{background:#16775e;color:white}
+.selected{outline:2px solid #de9040;outline-offset:-2px}
+footer{justify-content:center;font-size:12px;margin-top:18px}
+em{width:10px;height:10px;border-radius:3px}
+article{padding:10px 16px;margin-bottom:8px;border-radius:14px;color:#183831}
+article button:nth-child(2){flex:1;text-align:left;overflow-wrap:anywhere;padding:10px 4px}
+article button:last-child{font-size:13px;color:#16775e;padding:10px 4px}
+.tick{width:26px;height:26px;border:2px solid #a4bcb1;padding:0;border-radius:50%}
+.done button:nth-child(2){text-decoration:line-through;color:#839890}
+.focused{border-color:#16775e}
+dialog{width:min(390px,92vw);color:inherit}
+dialog::backdrop{background:#132d2659}
+input{display:block;width:100%;border:1px solid #cbdad2;margin:8px 0 14px}
+p,#list{font-size:14px;line-height:1.7;overflow-wrap:anywhere}
+@media(max-width:520px){main{padding:16px 12px}section{padding:14px}#calendar{gap:3px}#calendar button{height:39px}nav{gap:3px}strong{font-size:15px}article{padding:8px 12px}}

@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'">
+<title>每日完成</title><link rel="stylesheet" href="style.css">
+<body><main>
+<header><b><i>✓</i> 每日完成</b><button id="cloud">↻　同步</button></header>
+<section>
+<nav><button id="prev" aria-label="上个月">‹</button><strong id="month"></strong><button id="next" aria-label="下个月">›</button><button id="today">今天</button></nav>
+<div class="line"><button id="scope"></button><small id="summary"></small></div>
+<div id="calendar"></div>
+<footer>未完成 <em></em> 部分完成 <em></em> 全部完成 <em></em></footer>
+</section>
+<div class="line"><strong id="day"></strong><button class="primary" id="add">＋ 新建任务</button></div>
+<div id="list"></div>
+</main>
+<dialog id="create"><form id="newTask"><h3>新建每日任务</h3><input id="name" required maxlength="50" placeholder="例如，阅读 20 分钟"><p id="from"></p><button class="primary">创建</button><button type="button">取消</button></form></dialog>
+<dialog id="settings"><form id="sync"><h3>WebDAV 同步</h3><p>两端填写同一个已有目录。密码仅在本次打开期间保留。</p>
+<label>目录地址<input id="url" type="url" placeholder="https://example.com/dav/" required></label>
+<label>用户名<input id="user" required></label><label>应用密码<input id="pass" type="password" required></label>
+<p id="status" role="status"></p><button class="primary">立即同步</button><button type="button">关闭</button></form></dialog>
+<script src="app.js"></script></body></html>
