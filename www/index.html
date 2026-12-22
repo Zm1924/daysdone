@@ -35,6 +35,9 @@
 <button data-palette="green"><i></i>松绿</button>
 <button data-palette="blue"><i></i>午夜蓝</button>
 <button data-palette="yellow"><i></i>奶油黄</button>
+<button data-palette="violet"><i></i>薰衣草紫</button>
+<button data-palette="rose"><i></i>樱花粉</button>
+<button data-palette="slate"><i></i>石墨灰</button>
 </section>
 <section id="prefs" hidden>
 <label>每周开始于<select id="week"><option value="1">周一</option><option value="0">周日</option></select></label>
@@ -57,6 +60,12 @@
 </div></div>
 <label id="noteLabel">任务备注<textarea id="note" rows="2" maxlength="1000" placeholder="适用于这个任务的所有日期"></textarea></label>
 <label id="dailyLabel">当天备注<textarea id="daily" rows="2" maxlength="1000" placeholder="这一天的具体内容"></textarea></label>
-<button class="primary" id="submitRecord">保存记录</button><button type="button" id="cancel">取消</button></form></dialog>
+<button class="primary" id="submitRecord">保存记录</button><button type="button" id="cancel">取消</button>
+<button type="button" id="deleteTask" hidden>删除任务</button></form></dialog>
+<dialog id="confirmDelete" aria-labelledby="deleteTitle">
+<h3 id="deleteTitle">删除任务？</h3>
+<p id="deleteWarning"></p><p>同步后其他设备也会删除这项任务。此操作无法撤销。</p>
+<div class="actions"><button id="keepTask" autofocus>取消</button><button id="removeTask">确认删除</button></div>
+</dialog>
 <div id="toast" role="status" hidden></div>
 <script src="app.js"></script></body></html>

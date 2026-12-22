@@ -16,12 +16,26 @@ export function statistics(task){
  return {count:dates.length,first:dates[0],last:dates.at(-1),longest,from,to,gap}
 }
 
+export function deleteTask(state,id){
+ if(!state.tasks.some(t=>t.id===id))return state
+ return {...state,tasks:state.tasks.filter(t=>t.id!==id),deletedIds:[...(state.deletedIds||[]),id]}
+}
+
 export function merge(local,remote){
  const result=structuredClone(local)
  const date=/^\d{4}-\d{2}-\d{2}$/
  const check=ok=>{if(!ok)throw Error('远端数据格式异常，已停止同步')}
  check(remote?.version===1 && Array.isArray(remote.tasks))
+ // Deletion wins over stale edits. Recreating a name generates a new ID.
+ check(remote.deletedIds===undefined||Array.isArray(remote.deletedIds))
+ const deleted=new Set([...(local.deletedIds||[]),...(remote.deletedIds||[])])
+ for(const id of deleted)check(typeof id==='string'&&/^[a-f0-9-]{36}$/.test(id))
+ if(deleted.size){
+  result.deletedIds=[...deleted].sort()
+  result.tasks=result.tasks.filter(t=>!deleted.has(t.id))
+ }
  for(const t of remote.tasks){
+  if(deleted.has(t?.id))continue
   check(/^[a-f0-9-]{36}$/.test(t?.id)&&typeof t.name==='string'&&date.test(t.start)&&t.days&&typeof t.days==='object'&&!Array.isArray(t.days))
   let item=result.tasks.find(x=>x.id===t.id)
   if(!item){

@@ -565,6 +565,10 @@
     }
     return { count: dates.length, first: dates[0], last: dates.at(-1), longest, from, to, gap };
   }
+  function deleteTask(state2, id) {
+    if (!state2.tasks.some((t) => t.id === id)) return state2;
+    return { ...state2, tasks: state2.tasks.filter((t) => t.id !== id), deletedIds: [...state2.deletedIds || [], id] };
+  }
   function merge(local, remote) {
     const result = structuredClone(local);
     const date = /^\d{4}-\d{2}-\d{2}$/;
@@ -572,7 +576,15 @@
       if (!ok) throw Error("\u8FDC\u7AEF\u6570\u636E\u683C\u5F0F\u5F02\u5E38\uFF0C\u5DF2\u505C\u6B62\u540C\u6B65");
     };
     check(remote?.version === 1 && Array.isArray(remote.tasks));
+    check(remote.deletedIds === void 0 || Array.isArray(remote.deletedIds));
+    const deleted = /* @__PURE__ */ new Set([...local.deletedIds || [], ...remote.deletedIds || []]);
+    for (const id of deleted) check(typeof id === "string" && /^[a-f0-9-]{36}$/.test(id));
+    if (deleted.size) {
+      result.deletedIds = [...deleted].sort();
+      result.tasks = result.tasks.filter((t) => !deleted.has(t.id));
+    }
     for (const t of remote.tasks) {
+      if (deleted.has(t?.id)) continue;
       check(/^[a-f0-9-]{36}$/.test(t?.id) && typeof t.name === "string" && date.test(t.start) && t.days && typeof t.days === "object" && !Array.isArray(t.days));
       let item = result.tasks.find((x) => x.id === t.id);
       if (!item) {
@@ -633,6 +645,7 @@
       return;
     }
     state = next;
+    if (focusId && !state.tasks.some((t) => t.id === focusId)) focusId = null;
     render();
     return true;
   }
@@ -662,7 +675,8 @@
     window.scrollTo(0, 0);
   }
   function back() {
-    if (!$("knownGroups").hidden) closeGroups();
+    if ($("confirmDelete").open) $("confirmDelete").close();
+    else if (!$("knownGroups").hidden) closeGroups();
     else if ($("create").open) $("create").close();
     else if (page === "home") App.minimizeApp();
     else show(["themes", "stats", "prefs", "settings"].includes(page) ? "options" : "home", true);
@@ -925,6 +939,7 @@
     $("name").setCustomValidity("");
     target = date;
     editing = t?.id;
+    $("deleteTask").hidden = !editing || !!date;
     $("from").textContent = t ? date ? "\u7F16\u8F91\u5F53\u5929\u5907\u6CE8 \xB7 " + date : "\u7F16\u8F91\u4EFB\u52A1" : "\u8BB0\u4E00\u4EF6\u4E8B \xB7 " + date;
     $("submitRecord").textContent = t ? "\u4FDD\u5B58\u4FEE\u6539" : "\u4FDD\u5B58\u8BB0\u5F55";
     $("name").value = t?.name || "";
@@ -956,11 +971,31 @@
   $("add").onclick = () => openRecord(now());
   $("record").onclick = () => openRecord(selected);
   $("cancel").onclick = () => $("create").close();
+  $("deleteTask").onclick = () => {
+    const t = state.tasks.find((x) => x.id === editing);
+    if (!t || target) return;
+    $("deleteWarning").textContent = "\u5C06\u5220\u9664\u300C" + t.name + "\u300D\u53CA\u5176\u5168\u90E8 " + statistics(t).count + " \u6761\u8BB0\u5F55\u548C\u5907\u6CE8\u3002";
+    $("confirmDelete").showModal();
+  };
+  $("keepTask").onclick = () => $("confirmDelete").close();
+  $("removeTask").onclick = () => {
+    if (!editing || target) return;
+    if (save(deleteTask(state, editing))) {
+      $("confirmDelete").close();
+      $("create").close();
+      notify("\u4EFB\u52A1\u5DF2\u5220\u9664");
+    }
+  };
   $("newTask").onsubmit = (e) => {
     e.preventDefault();
     const name = $("name").value.trim();
     const next = structuredClone(state);
     let t = next.tasks.find((x) => editing ? x.id === editing : x.name === name);
+    if (editing && !t) {
+      $("create").close();
+      notify("\u8BE5\u4EFB\u52A1\u5DF2\u5728\u5176\u4ED6\u8BBE\u5907\u5220\u9664");
+      return;
+    }
     if (!name || !editing && t?.days[target]?.done) {
       $("name").setCustomValidity(name ? "\u8FD9\u4E00\u5929\u5DF2\u7ECF\u8BB0\u5F55\u8FC7\u4E86\uFF0C\u8BF7\u5728\u65E5\u671F\u8BE6\u60C5\u4E2D\u7F16\u8F91\u3002" : "\u8BF7\u8F93\u5165\u4EFB\u52A1\u540D");
       $("name").reportValidity();

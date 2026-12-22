@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {sync,statistics,merge} from './core.mjs'
+import {sync,statistics,merge,deleteTask} from './core.mjs'
 const day='2026-12-01'
 const local={version:1,tasks:[{name:'阅读',id:crypto.randomUUID(),start:day,days:{[day]:{time:1,done:true}}}]}
 test('新建远端文件',async()=>{
@@ -45,4 +45,32 @@ test('分组、任务备注和当天备注独立合并，允许清空',()=>{
  assert.equal(merged.tasks[0].days[day].note,'第 5 章')
  a.tasks[0].group={time:5,value:''}
  assert.equal(merge(merged,a).tasks[0].group.value,'')
+})
+test('删除双向同步，旧副本不能恢复已删除任务，同名新任务保留',async()=>{
+ const removed=deleteTask(local,local.tasks[0].id)
+ assert.deepEqual(merge(local,removed),removed)
+ assert.deepEqual(merge(removed,local),removed)
+ const again=structuredClone(local)
+ again.tasks[0].id=crypto.randomUUID()
+ assert.deepEqual(merge(removed,again).tasks,again.tasks)
+ assert.throws(()=>merge(local,{...removed,deletedIds:['bad']}))
+ await sync(removed,async(method,h,data)=>{
+  if(method==='GET')return {status:200,data:local,headers:{etag:'"1"'}}
+  assert.deepEqual(JSON.parse(data),removed)
+  return {status:204}
+ })
+})
+test('新增主题主要文字对比度至少为 4.5:1',async()=>{
+ const css=await (await import('node:fs/promises')).readFile('www/style.css','utf8')
+ for(const theme of ['violet','rose','slate']){
+  const block=css.split('[data-theme='+theme+']{')[1].split('}')[0]
+  const colors=Object.fromEntries([...block.matchAll(/--(\w+):#([a-f0-9]{6})/g)].map(([,name,hex])=>{
+   const [r,g,b]=hex.match(/../g).map(c=>parseInt(c,16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4)
+   return [name,.2126*r+.7152*g+.0722*b+.05]
+  }))
+  for(const pair of ['ink bg','ink surface','text soft','muted surface','muted bg','on accent','on deep','text hover','text press']){
+   const [a,b]=pair.split(' ').map(k=>colors[k])
+   assert.ok(Math.max(a,b)/Math.min(a,b)>=4.5,theme+' '+pair)
+  }
+ }
 })

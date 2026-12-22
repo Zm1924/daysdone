@@ -67,7 +67,7 @@ try{
  await w.waitForTimeout(200)
  assert.equal(await app.evaluate(()=>globalThis.openedRepo),'https://github.com/Zm1924/daysdone')
  await w.click('#themeMenu')
- for(const palette of ['yellow','green','blue']){
+ for(const palette of ['yellow','green','violet','rose','slate','blue']){
   await w.click('[data-palette='+palette+']')
   assert.equal(await w.getAttribute('html','data-theme'),palette)
  }
@@ -89,6 +89,16 @@ try{
  assert.equal(await w.inputValue('#group'),'爱好')
  await w.click('#cancel')
  assert.equal(await w.innerText('#calendar small:first-child'),'日')
+ await w.click('#list article button:nth-child(2)')
+ await w.click('#deleteTask')
+ assert.match(await w.innerText('#deleteWarning'),/阅读.*1 条/)
+ await w.click('#keepTask')
+ assert.equal(await w.locator('#list article').count(),1)
+ await w.click('#deleteTask')
+ await w.click('#removeTask')
+ await w.reload()
+ await w.waitForSelector('.current')
+ assert.equal(await w.locator('#list article,.current.count').count(),0)
  await w.click('#cloud')
  assert.equal(await w.evaluate(()=>document.querySelector('#cloud svg').getAnimations().length),1)
  await w.waitForSelector('#settings')

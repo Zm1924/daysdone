@@ -1,5 +1,5 @@
 import {CapacitorHttp} from '@capacitor/core'
-import {sync,merge,statistics} from './core.mjs'
+import {sync,merge,statistics,deleteTask} from './core.mjs'
 const $=id=>document.getElementById(id)
 const pad=n=>String(n).padStart(2,'0')
 const key=d=>[d.getFullYear(),pad(d.getMonth()+1),pad(d.getDate())].join('-')
@@ -9,6 +9,7 @@ function save(next){
  try{localStorage.daysdone=JSON.stringify(next)}
  catch{alert('本地保存失败，请检查可用空间');return}
  state=next
+ if(focusId&&!state.tasks.some(t=>t.id===focusId))focusId=null
  render()
  return true
 }
@@ -38,7 +39,8 @@ function show(id,reverse=false){
  window.scrollTo(0,0)
 }
 function back(){
- if(!$('knownGroups').hidden)closeGroups()
+ if($('confirmDelete').open)$('confirmDelete').close()
+ else if(!$('knownGroups').hidden)closeGroups()
  else if($('create').open)$('create').close()
  else if(page==='home')App.minimizeApp()
  else show(['themes','stats','prefs','settings'].includes(page)?'options':'home',true)
@@ -283,6 +285,7 @@ function openRecord(date,t=null){
  $('name').setCustomValidity('')
  target=date
  editing=t?.id
+ $('deleteTask').hidden=!editing||!!date
  $('from').textContent=t?(date?'编辑当天备注 · '+date:'编辑任务'):'记一件事 · '+date
  $('submitRecord').textContent=t?'保存修改':'保存记录'
  $('name').value=t?.name||''
@@ -310,11 +313,27 @@ $('name').oninput=()=>{
 $('add').onclick=()=>openRecord(now())
 $('record').onclick=()=>openRecord(selected)
 $('cancel').onclick=()=>$('create').close()
+$('deleteTask').onclick=()=>{
+ const t=state.tasks.find(x=>x.id===editing)
+ if(!t||target)return
+ $('deleteWarning').textContent='将删除「'+t.name+'」及其全部 '+statistics(t).count+' 条记录和备注。'
+ $('confirmDelete').showModal()
+}
+$('keepTask').onclick=()=>$('confirmDelete').close()
+$('removeTask').onclick=()=>{
+ if(!editing||target)return
+ if(save(deleteTask(state,editing))){
+  $('confirmDelete').close()
+  $('create').close()
+  notify('任务已删除')
+ }
+}
 $('newTask').onsubmit=e=>{
  e.preventDefault()
  const name=$('name').value.trim()
  const next=structuredClone(state)
  let t=next.tasks.find(x=>editing?x.id===editing:x.name===name)
+ if(editing&&!t){$('create').close();notify('该任务已在其他设备删除');return}
  if(!name||(!editing&&t?.days[target]?.done)){
   $('name').setCustomValidity(name?'这一天已经记录过了，请在日期详情中编辑。':'请输入任务名')
   $('name').reportValidity()
