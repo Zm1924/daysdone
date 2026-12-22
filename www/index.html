@@ -15,7 +15,7 @@
 <div class="line"><button id="scope"></button><small>点击日期查看记录</small></div>
 <div id="calendar"></div>
 </section>
-<div class="line"><strong>我的任务</strong><button class="primary" id="add">＋ 记一件事</button></div>
+<div class="line"><div id="views" role="group" aria-label="任务视图"><button id="groups">分组</button><button id="tasks">单独任务</button></div><button class="primary" id="add">＋ 记一件事</button></div>
 <div id="list"></div>
 </div>
 <div id="sub" hidden>
@@ -23,9 +23,18 @@
 <div id="detail" hidden>
 <div class="line"><strong>这天做了什么</strong><button class="primary" id="record">＋ 记一件事</button></div>
 <div id="entries"></div></div>
+<div id="stats" hidden></div>
 <section id="options" hidden>
+<button id="statistics">统计 <span>›</span></button>
 <button id="connect">连接 WebDAV <span>›</span></button>
+<button id="themeMenu">主题 <span>›</span></button>
 <button id="preferences">设置 <span>›</span></button>
+<a id="github" href="https://github.com/Zm1924/daysdone" target="_blank" rel="noopener noreferrer">GitHub 项目仓库 <small>Zm1924/daysdone ↗</small></a>
+</section>
+<section id="themes" hidden>
+<button data-palette="green"><i></i>松绿</button>
+<button data-palette="blue"><i></i>午夜蓝</button>
+<button data-palette="yellow"><i></i>奶油黄</button>
 </section>
 <section id="prefs" hidden>
 <label>每周开始于<select id="week"><option value="1">周一</option><option value="0">周日</option></select></label>
@@ -39,6 +48,15 @@
 <p id="status" role="status"></p><button class="primary">连接并同步</button></form></section>
 </div>
 </main>
-<dialog id="create"><form id="newTask"><h3 id="from"></h3><input id="name" required maxlength="50" placeholder="做了什么？" autocomplete="off"><div id="choices"></div><button class="primary">保存记录</button><button type="button" id="cancel">取消</button></form></dialog>
+<dialog id="create"><form id="newTask"><h3 id="from"></h3><input id="name" required maxlength="50" placeholder="做了什么？" autocomplete="off"><div id="choices"></div>
+<div id="groupLabel"><label for="group">任务分组</label>
+<div class="picker">
+<input id="group" role="combobox" aria-controls="knownGroups" aria-expanded="false" aria-autocomplete="list" autocomplete="off" maxlength="32" placeholder="输入新分组或选择已有分组">
+<button type="button" id="toggleGroup" aria-label="展开或收起分组"><svg viewBox="0 0 20 20"><path d="m5 8 5 5 5-5"/></svg></button>
+<div id="knownGroups" role="listbox" aria-label="已有分组" hidden></div>
+</div></div>
+<label id="noteLabel">任务备注<textarea id="note" rows="2" maxlength="1000" placeholder="适用于这个任务的所有日期"></textarea></label>
+<label id="dailyLabel">当天备注<textarea id="daily" rows="2" maxlength="1000" placeholder="这一天的具体内容"></textarea></label>
+<button class="primary" id="submitRecord">保存记录</button><button type="button" id="cancel">取消</button></form></dialog>
 <div id="toast" role="status" hidden></div>
 <script src="app.js"></script></body></html>

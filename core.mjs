@@ -1,3 +1,21 @@
+export function statistics(task){
+ const dates=Object.keys(task.days).filter(d=>task.days[d].done).sort()
+ let streak=0,longest=0,gap=0,from='',to='',previous
+ for(const [i,date] of dates.entries()){
+  const day=Date.parse(date+'T00:00:00Z')/86400000
+  const distance=day-previous
+  gap=Math.max(gap,previous===undefined?0:distance-1)
+  streak=distance===1?streak+1:1
+  if(streak>longest){
+   longest=streak
+   from=dates[i-streak+1]
+   to=date
+  }
+  previous=day
+ }
+ return {count:dates.length,first:dates[0],last:dates.at(-1),longest,from,to,gap}
+}
+
 export function merge(local,remote){
  const result=structuredClone(local)
  const date=/^\d{4}-\d{2}-\d{2}$/
@@ -10,8 +28,16 @@ export function merge(local,remote){
    item={id:t.id,name:t.name,start:t.start,days:{}}
    result.tasks.push(item)
   }
+  if(t.start<item.start)item.start=t.start
+  for(const field of ['group','note']){
+   if(t[field]===undefined)continue
+   const value=t[field],old=item[field]
+   check(Number.isSafeInteger(value?.time)&&typeof value.value==='string')
+   if(!old||value.time>old.time||(value.time===old.time&&value.value>old.value))item[field]=value
+  }
   for(const [day,v] of Object.entries(t.days)){
    check(date.test(day)&&Number.isSafeInteger(v?.time)&&typeof v.done==='boolean')
+   check(v.note===undefined||typeof v.note==='string')
    const old=item.days[day]
    if(!old||v.time>old.time||(v.time===old.time&&!v.done))item.days[day]=v
   }

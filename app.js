@@ -1,5 +1,5 @@
 import {CapacitorHttp} from '@capacitor/core'
-import {sync,merge} from './core.mjs'
+import {sync,merge,statistics} from './core.mjs'
 const $=id=>document.getElementById(id)
 const pad=n=>String(n).padStart(2,'0')
 const key=d=>[d.getFullYear(),pad(d.getMonth()+1),pad(d.getDate())].join('-')
@@ -27,25 +27,39 @@ function notify(msg){
  $('toast').hidden=false
  timer=setTimeout(()=>$('toast').hidden=true,3500)
 }
-function show(id){
+function show(id,reverse=false){
  page=id
  $('home').hidden=id!=='home'
  $('sub').hidden=id==='home'
- for(const p of ['detail','options','prefs','settings'])$(p).hidden=p!==id
- $('title').textContent={options:'菜单',prefs:'设置',settings:'连接 WebDAV',detail:selected}[id]||''
+ for(const p of ['themes','stats','detail','options','prefs','settings'])$(p).hidden=p!==id
+ $('title').textContent={themes:'主题',stats:'统计',options:'菜单',prefs:'设置',settings:'连接 WebDAV',detail:selected}[id]||''
  render()
+ enter($(id==='home'?'home':'sub'),reverse?-18:18)
  window.scrollTo(0,0)
 }
 function back(){
- if($('create').open)$('create').close()
+ if(!$('knownGroups').hidden)closeGroups()
+ else if($('create').open)$('create').close()
  else if(page==='home')App.minimizeApp()
- else show(['prefs','settings'].includes(page)?'options':'home')
+ else show(['themes','stats','prefs','settings'].includes(page)?'options':'home',true)
 }
 if(Capacitor.isNativePlatform())App.addListener('backButton',back)
 $('back').onclick=back
 document.addEventListener('keydown',e=>{
  if(e.key==='Escape'&&!$('create').open&&page!=='home')back()
 })
+$('themeMenu').onclick=()=>show('themes')
+const palettes=document.querySelectorAll('[data-palette]')
+function applyTheme(name){
+ document.documentElement.dataset.theme=name
+ for(const option of palettes)option.setAttribute('aria-pressed',option.dataset.palette===name)
+}
+applyTheme(localStorage.theme||'green')
+for(const option of palettes)option.onclick=()=>{
+ localStorage.theme=option.dataset.palette
+ applyTheme(localStorage.theme)
+}
+$('statistics').onclick=()=>show('stats')
 $('menu').onclick=()=>show('options')
 $('connect').onclick=()=>show('settings')
 $('preferences').onclick=()=>show('prefs')
@@ -53,7 +67,82 @@ for(const el of document.querySelectorAll('select')){
  el.value=localStorage.getItem('pref.'+el.id)||el.value
  el.onchange=()=>localStorage.setItem('pref.'+el.id,el.value)
 }
+let view=localStorage.taskView==='groups'?'groups':'tasks'
+const folded=new Set()
+function element(tag,text){
+ const el=document.createElement(tag)
+ el.textContent=text
+ return el
+}
+function enter(el,x=16){
+ if(matchMedia('(prefers-reduced-motion: reduce)').matches)return
+ if(window.innerWidth<=520)x=Math.sign(x)*10
+ el.getAnimations().forEach(a=>a.cancel())
+ el.animate([{opacity:.35,transform:'translateX('+x+'px)'},{opacity:1,transform:'none'}],{duration:240,easing:'cubic-bezier(.2,.8,.2,1)'})
+}
+function renderStats(){
+ const root=$('stats')
+ root.replaceChildren(element('p',state.tasks.length?'按实际记录日期统计。最长空缺只计算两次记录之间的空白天数。':'记下第一件事后，这里会显示任务统计。'))
+ for(const t of state.tasks){
+  const s=statistics(t)
+  const card=document.createElement('section')
+  const heading=document.createElement('div')
+  heading.className='line'
+  heading.append(element('strong',t.name),element('small',t.group?.value||'未分组'))
+  card.append(heading)
+  const grid=document.createElement('dl')
+  for(const [label,value] of [['完成次数',s.count+' 次'],['最长连续',s.longest+' 天'],['最长空缺',s.gap+' 天'],['首次记录',s.first||'—'],['最后记录',s.last||'—']]){
+   const cell=document.createElement('div')
+   cell.append(element('dt',label),element('dd',value))
+   grid.append(cell)
+  }
+  card.append(grid)
+  if(s.longest)card.append(element('p','最长连续日期　'+s.from+(s.from===s.to?'':' 至 '+s.to)))
+  root.append(card)
+ }
+}
+for(const id of ['groups','tasks'])$(id).onclick=()=>{
+ view=id
+ localStorage.taskView=id
+ render()
+ enter($('list'),id==='groups'?-12:12)
+}
+function renderTasks(tasks){
+ for(const id of ['groups','tasks'])$(id).setAttribute('aria-pressed',view===id)
+ const list=$('list')
+ list.replaceChildren()
+ if(!tasks.length)list.textContent='今天做了什么？记下第一件事吧。'
+ const groups=new Map()
+ for(const t of tasks){
+  const group=t.group?.value||'未分组'
+  if(!groups.has(group))groups.set(group,[])
+  groups.get(group).push(t)
+ }
+ function addRow(t){
+  const row=document.createElement('article')
+  const toggle=()=>{focusId=focusId===t.id?null:t.id;render();enter($('calendar'));window.scrollTo(0,0)}
+  if(focusId===t.id)row.className='focused'
+  const name=button(t.name,toggle)
+  if(view==='tasks'&&t.group?.value)name.append(element('small',t.group.value))
+  if(t.note?.value)name.append(element('p',t.note.value))
+  row.append(name,button('编辑',()=>openRecord(null,t)),button(focusId===t.id?'全部记录':'查看日历 ›',toggle))
+  list.append(row)
+ }
+ if(view==='tasks')return tasks.forEach(addRow)
+ for(const [name,members] of groups){
+  const header=button((folded.has(name)?'▸  ':'▾  ')+name+'　'+members.length,()=>{
+   if(folded.has(name))folded.delete(name)
+   else folded.add(name)
+   renderTasks(tasks)
+  })
+  header.className='groupTitle'
+  header.setAttribute('aria-expanded',!folded.has(name))
+  list.append(header)
+  if(!folded.has(name))members.forEach(addRow)
+ }
+}
 function render(){
+ if(page==='stats')return renderStats()
  if(page==='detail'){
   const items=state.tasks.filter(t=>t.days[selected]?.done).sort((a,b)=>b.days[selected].time-a.days[selected].time)
   $('entries').replaceChildren()
@@ -62,7 +151,9 @@ function render(){
    const row=document.createElement('article')
    const label=document.createElement('span')
    label.textContent=t.name
-   row.append(label,button('撤销记录',()=>{
+   if(t.note?.value)label.append(element('small',t.note.value))
+   if(t.days[selected].note)label.append(element('p',t.days[selected].note))
+   row.append(label,button('备注',()=>openRecord(selected,t)),button('撤销记录',()=>{
     const next=structuredClone(state)
     next.tasks.find(x=>x.id===t.id).days[selected]={done:false,time:Math.max(Date.now(),t.days[selected].time+1)}
     save(next)
@@ -74,7 +165,7 @@ function render(){
  if(page!=='home')return
  const week=Number($('week').value)
  $('next').disabled=selected.slice(0,7)>=now().slice(0,7)
- const [y,m,d]=selected.split('-').map(Number)
+ const [y,m]=selected.split('-').map(Number)
  const focus=state.tasks.find(t=>t.id===focusId)
  const start=new Date(y,m-1,1)
  const count=new Date(y,m,0).getDate()
@@ -107,35 +198,114 @@ function render(){
  const latest=t=>Object.keys(t.days).filter(d=>t.days[d].done).sort().pop()||''
  if($('order').value==='recent')tasks.sort((a,b)=>latest(b).localeCompare(latest(a)))
  if($('order').value==='name')tasks.sort((a,b)=>a.name.localeCompare(b.name,'zh'))
- $('list').replaceChildren()
- if(!tasks.length)$('list').textContent='今天做了什么？记下第一件事吧。'
- for(const t of tasks){
-  const row=document.createElement('article')
-  const toggle=()=>{focusId=focusId===t.id?null:t.id;render();window.scrollTo(0,0)}
-  if(focusId===t.id)row.className='focused'
-  row.append(button(t.name,toggle),button(focusId===t.id?'全部记录':'查看日历 ›',toggle))
-  $('list').append(row)
- }
+ renderTasks(tasks)
 }
 for(const [id,delta] of [['prev',-1],['next',1]])$(id).onclick=()=>{
  const [y,m]=selected.split('-').map(Number)
  selected=key(new Date(y,m-1+delta,1))
  if(selected>now())selected=now()
  render()
+ enter($('calendar'),delta*15)
 }
 $('today').onclick=()=>{selected=now();render()}
 $('scope').onclick=()=>{focusId=null;render()}
-function openRecord(date){
+let editing,initial
+const groupInput=$('group'), groupList=$('knownGroups')
+let activeGroup=-1
+function closeGroups(){
+ groupList.hidden=true
+ groupInput.setAttribute('aria-expanded','false')
+ groupInput.removeAttribute('aria-activedescendant')
+ activeGroup=-1
+}
+function highlightGroup(index){
+ activeGroup=index
+ const el=groupList.children[index]
+ for(const option of groupList.children)option.classList.toggle('highlight',option===el)
+ groupInput.setAttribute('aria-activedescendant',el.id)
+ el.scrollIntoView({block:'nearest'})
+}
+function openGroups(filter=''){
+ closeGroups()
+ groupList.replaceChildren()
+ const names=new Set(state.tasks.map(t=>t.group?.value).filter(Boolean))
+ for(const name of ['',...names]){
+  if(filter&&!name.toLowerCase().includes(filter.toLowerCase()))continue
+  const option=element('div',name||'未分组')
+  option.id='group-option-'+groupList.childElementCount
+  option.setAttribute('role','option')
+  option.setAttribute('aria-selected',name===groupInput.value)
+  option.onclick=()=>{
+   groupInput.value=name
+   closeGroups()
+   groupInput.focus()
+  }
+  groupList.append(option)
+ }
+ if(!groupList.childElementCount)return
+ groupList.hidden=false
+ groupInput.setAttribute('aria-expanded','true')
+ groupList.scrollIntoView({block:'nearest'})
+}
+$('toggleGroup').onclick=()=>{
+ groupInput.focus()
+ if(groupList.hidden)openGroups()
+ else closeGroups()
+}
+groupInput.onclick=()=>openGroups()
+groupInput.oninput=()=>openGroups(groupInput.value.trim())
+groupInput.onkeydown=e=>{
+ if(e.key==='Escape'&&!groupList.hidden){e.preventDefault();closeGroups()}
+ if(e.isComposing)return
+ if(['ArrowDown','ArrowUp'].includes(e.key)){
+  e.preventDefault()
+  if(groupList.hidden)openGroups()
+  const n=groupList.childElementCount
+  highlightGroup(e.key==='ArrowDown'?(activeGroup+1)%n:activeGroup<=0?n-1:activeGroup-1)
+ }
+ if(e.key==='Enter'&&activeGroup>=0){
+  e.preventDefault()
+  groupList.children[activeGroup].click()
+ }
+ if(e.key==='Tab')closeGroups()
+}
+document.addEventListener('pointerdown',e=>{
+ if(!e.target.closest('.picker'))closeGroups()
+})
+$('create').addEventListener('close',closeGroups)
+function fillTask(t){
+ closeGroups()
+ $('group').value=t?.group?.value||''
+ $('note').value=t?.note?.value||''
+ initial={group:$('group').value,note:$('note').value}
+}
+function openRecord(date,t=null){
+ $('name').setCustomValidity('')
  target=date
- $('from').textContent='记一件事 · '+date
- $('name').value=''
+ editing=t?.id
+ $('from').textContent=t?(date?'编辑当天备注 · '+date:'编辑任务'):'记一件事 · '+date
+ $('submitRecord').textContent=t?'保存修改':'保存记录'
+ $('name').value=t?.name||''
+ $('name').readOnly=!!t
  $('choices').replaceChildren()
- for(const t of state.tasks.filter(t=>!t.days[date]?.done)){
-  const choice=button(t.name,()=>{$('name').value=t.name;$('name').focus()})
+ closeGroups()
+ $('groupLabel').hidden=$('noteLabel').hidden=!!(date&&t)
+ $('dailyLabel').hidden=!date
+ $('daily').value=t?.days[date]?.note||''
+ fillTask(t)
+ if(!t)for(const x of state.tasks.filter(x=>!x.days[date]?.done)){
+  const choice=button(x.name,()=>{$('name').value=x.name;fillTask(x);$('daily').focus()})
   choice.type='button'
   $('choices').append(choice)
  }
  $('create').showModal()
+ if(t)$(date?'daily':'group').focus()
+}
+$('name').oninput=()=>{
+ const name=$('name').value.trim()
+ $('name').setCustomValidity('')
+ const t=state.tasks.find(x=>x.name===name)
+ if(t||initial.group||initial.note)fillTask(t)
 }
 $('add').onclick=()=>openRecord(now())
 $('record').onclick=()=>openRecord(selected)
@@ -143,20 +313,32 @@ $('cancel').onclick=()=>$('create').close()
 $('newTask').onsubmit=e=>{
  e.preventDefault()
  const name=$('name').value.trim()
- if(!name)return
  const next=structuredClone(state)
- let t=next.tasks.find(x=>x.name===name)
+ let t=next.tasks.find(x=>editing?x.id===editing:x.name===name)
+ if(!name||(!editing&&t?.days[target]?.done)){
+  $('name').setCustomValidity(name?'这一天已经记录过了，请在日期详情中编辑。':'请输入任务名')
+  $('name').reportValidity()
+  return
+ }
  if(!t){
   t={id:crypto.randomUUID(),name,start:target,days:{}}
   next.tasks.push(t)
  }
- $('create').close()
- const old=t.days[target]
- if(old?.done)return notify('这一天已经记录过了')
- if(t.start>target)t.start=target
- t.days[target]={done:true,time:Math.max(Date.now(),(old?.time||0)+1)}
- if(page==='home'){selected=target;focusId=null}
- if(save(next))notify('已记录 · '+name)
+ if(!editing||!target)for(const field of ['group','note']){
+  const value=$(field).value.trim()
+  if(value!==initial[field])t[field]={value,time:Math.max(Date.now(),(t[field]?.time||0)+1)}
+ }
+ if(target){
+  const old=t.days[target]
+  if(editing&&!old?.done){$('create').close();notify('记录已撤销');return}
+  if(t.start>target)t.start=target
+  t.days[target]={done:true,note:$('daily').value.trim(),time:Math.max(Date.now(),(old?.time||0)+1)}
+  if(page==='home'){selected=target;focusId=null}
+ }
+ if(save(next)){
+  $('create').close()
+  notify((editing?'已更新 · ':'已记录 · ')+name)
+ }
 }
 for(const id of ['url','user'])$(id).value=localStorage[id]||''
 $('cloud').onclick=async()=>{

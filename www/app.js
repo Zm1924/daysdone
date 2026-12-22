@@ -548,6 +548,23 @@
   init_dist();
 
   // core.mjs
+  function statistics(task) {
+    const dates = Object.keys(task.days).filter((d) => task.days[d].done).sort();
+    let streak = 0, longest = 0, gap = 0, from = "", to = "", previous;
+    for (const [i, date] of dates.entries()) {
+      const day = Date.parse(date + "T00:00:00Z") / 864e5;
+      const distance = day - previous;
+      gap = Math.max(gap, previous === void 0 ? 0 : distance - 1);
+      streak = distance === 1 ? streak + 1 : 1;
+      if (streak > longest) {
+        longest = streak;
+        from = dates[i - streak + 1];
+        to = date;
+      }
+      previous = day;
+    }
+    return { count: dates.length, first: dates[0], last: dates.at(-1), longest, from, to, gap };
+  }
   function merge(local, remote) {
     const result = structuredClone(local);
     const date = /^\d{4}-\d{2}-\d{2}$/;
@@ -562,8 +579,16 @@
         item = { id: t.id, name: t.name, start: t.start, days: {} };
         result.tasks.push(item);
       }
+      if (t.start < item.start) item.start = t.start;
+      for (const field of ["group", "note"]) {
+        if (t[field] === void 0) continue;
+        const value = t[field], old = item[field];
+        check(Number.isSafeInteger(value?.time) && typeof value.value === "string");
+        if (!old || value.time > old.time || value.time === old.time && value.value > old.value) item[field] = value;
+      }
       for (const [day, v] of Object.entries(t.days)) {
         check(date.test(day) && Number.isSafeInteger(v?.time) && typeof v.done === "boolean");
+        check(v.note === void 0 || typeof v.note === "string");
         const old = item.days[day];
         if (!old || v.time > old.time || v.time === old.time && !v.done) item.days[day] = v;
       }
@@ -626,25 +651,39 @@
     $("toast").hidden = false;
     timer = setTimeout(() => $("toast").hidden = true, 3500);
   }
-  function show(id) {
+  function show(id, reverse = false) {
     page = id;
     $("home").hidden = id !== "home";
     $("sub").hidden = id === "home";
-    for (const p of ["detail", "options", "prefs", "settings"]) $(p).hidden = p !== id;
-    $("title").textContent = { options: "\u83DC\u5355", prefs: "\u8BBE\u7F6E", settings: "\u8FDE\u63A5 WebDAV", detail: selected }[id] || "";
+    for (const p of ["themes", "stats", "detail", "options", "prefs", "settings"]) $(p).hidden = p !== id;
+    $("title").textContent = { themes: "\u4E3B\u9898", stats: "\u7EDF\u8BA1", options: "\u83DC\u5355", prefs: "\u8BBE\u7F6E", settings: "\u8FDE\u63A5 WebDAV", detail: selected }[id] || "";
     render();
+    enter($(id === "home" ? "home" : "sub"), reverse ? -18 : 18);
     window.scrollTo(0, 0);
   }
   function back() {
-    if ($("create").open) $("create").close();
+    if (!$("knownGroups").hidden) closeGroups();
+    else if ($("create").open) $("create").close();
     else if (page === "home") App.minimizeApp();
-    else show(["prefs", "settings"].includes(page) ? "options" : "home");
+    else show(["themes", "stats", "prefs", "settings"].includes(page) ? "options" : "home", true);
   }
   if (Capacitor.isNativePlatform()) App.addListener("backButton", back);
   $("back").onclick = back;
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && !$("create").open && page !== "home") back();
   });
+  $("themeMenu").onclick = () => show("themes");
+  var palettes = document.querySelectorAll("[data-palette]");
+  function applyTheme(name) {
+    document.documentElement.dataset.theme = name;
+    for (const option of palettes) option.setAttribute("aria-pressed", option.dataset.palette === name);
+  }
+  applyTheme(localStorage.theme || "green");
+  for (const option of palettes) option.onclick = () => {
+    localStorage.theme = option.dataset.palette;
+    applyTheme(localStorage.theme);
+  };
+  $("statistics").onclick = () => show("stats");
   $("menu").onclick = () => show("options");
   $("connect").onclick = () => show("settings");
   $("preferences").onclick = () => show("prefs");
@@ -652,7 +691,87 @@
     el.value = localStorage.getItem("pref." + el.id) || el.value;
     el.onchange = () => localStorage.setItem("pref." + el.id, el.value);
   }
+  var view = localStorage.taskView === "groups" ? "groups" : "tasks";
+  var folded = /* @__PURE__ */ new Set();
+  function element(tag, text) {
+    const el = document.createElement(tag);
+    el.textContent = text;
+    return el;
+  }
+  function enter(el, x = 16) {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (window.innerWidth <= 520) x = Math.sign(x) * 10;
+    el.getAnimations().forEach((a) => a.cancel());
+    el.animate([{ opacity: 0.35, transform: "translateX(" + x + "px)" }, { opacity: 1, transform: "none" }], { duration: 240, easing: "cubic-bezier(.2,.8,.2,1)" });
+  }
+  function renderStats() {
+    const root = $("stats");
+    root.replaceChildren(element("p", state.tasks.length ? "\u6309\u5B9E\u9645\u8BB0\u5F55\u65E5\u671F\u7EDF\u8BA1\u3002\u6700\u957F\u7A7A\u7F3A\u53EA\u8BA1\u7B97\u4E24\u6B21\u8BB0\u5F55\u4E4B\u95F4\u7684\u7A7A\u767D\u5929\u6570\u3002" : "\u8BB0\u4E0B\u7B2C\u4E00\u4EF6\u4E8B\u540E\uFF0C\u8FD9\u91CC\u4F1A\u663E\u793A\u4EFB\u52A1\u7EDF\u8BA1\u3002"));
+    for (const t of state.tasks) {
+      const s = statistics(t);
+      const card = document.createElement("section");
+      const heading = document.createElement("div");
+      heading.className = "line";
+      heading.append(element("strong", t.name), element("small", t.group?.value || "\u672A\u5206\u7EC4"));
+      card.append(heading);
+      const grid = document.createElement("dl");
+      for (const [label, value] of [["\u5B8C\u6210\u6B21\u6570", s.count + " \u6B21"], ["\u6700\u957F\u8FDE\u7EED", s.longest + " \u5929"], ["\u6700\u957F\u7A7A\u7F3A", s.gap + " \u5929"], ["\u9996\u6B21\u8BB0\u5F55", s.first || "\u2014"], ["\u6700\u540E\u8BB0\u5F55", s.last || "\u2014"]]) {
+        const cell = document.createElement("div");
+        cell.append(element("dt", label), element("dd", value));
+        grid.append(cell);
+      }
+      card.append(grid);
+      if (s.longest) card.append(element("p", "\u6700\u957F\u8FDE\u7EED\u65E5\u671F\u3000" + s.from + (s.from === s.to ? "" : " \u81F3 " + s.to)));
+      root.append(card);
+    }
+  }
+  for (const id of ["groups", "tasks"]) $(id).onclick = () => {
+    view = id;
+    localStorage.taskView = id;
+    render();
+    enter($("list"), id === "groups" ? -12 : 12);
+  };
+  function renderTasks(tasks) {
+    for (const id of ["groups", "tasks"]) $(id).setAttribute("aria-pressed", view === id);
+    const list = $("list");
+    list.replaceChildren();
+    if (!tasks.length) list.textContent = "\u4ECA\u5929\u505A\u4E86\u4EC0\u4E48\uFF1F\u8BB0\u4E0B\u7B2C\u4E00\u4EF6\u4E8B\u5427\u3002";
+    const groups = /* @__PURE__ */ new Map();
+    for (const t of tasks) {
+      const group = t.group?.value || "\u672A\u5206\u7EC4";
+      if (!groups.has(group)) groups.set(group, []);
+      groups.get(group).push(t);
+    }
+    function addRow(t) {
+      const row = document.createElement("article");
+      const toggle = () => {
+        focusId = focusId === t.id ? null : t.id;
+        render();
+        enter($("calendar"));
+        window.scrollTo(0, 0);
+      };
+      if (focusId === t.id) row.className = "focused";
+      const name = button(t.name, toggle);
+      if (view === "tasks" && t.group?.value) name.append(element("small", t.group.value));
+      if (t.note?.value) name.append(element("p", t.note.value));
+      row.append(name, button("\u7F16\u8F91", () => openRecord(null, t)), button(focusId === t.id ? "\u5168\u90E8\u8BB0\u5F55" : "\u67E5\u770B\u65E5\u5386 \u203A", toggle));
+      list.append(row);
+    }
+    if (view === "tasks") return tasks.forEach(addRow);
+    for (const [name, members] of groups) {
+      const header = button((folded.has(name) ? "\u25B8  " : "\u25BE  ") + name + "\u3000" + members.length, () => {
+        if (folded.has(name)) folded.delete(name);
+        else folded.add(name);
+        renderTasks(tasks);
+      });
+      header.className = "groupTitle";
+      header.setAttribute("aria-expanded", !folded.has(name));
+      list.append(header);
+      if (!folded.has(name)) members.forEach(addRow);
+    }
+  }
   function render() {
+    if (page === "stats") return renderStats();
     if (page === "detail") {
       const items = state.tasks.filter((t) => t.days[selected]?.done).sort((a, b) => b.days[selected].time - a.days[selected].time);
       $("entries").replaceChildren();
@@ -661,7 +780,9 @@
         const row = document.createElement("article");
         const label = document.createElement("span");
         label.textContent = t.name;
-        row.append(label, button("\u64A4\u9500\u8BB0\u5F55", () => {
+        if (t.note?.value) label.append(element("small", t.note.value));
+        if (t.days[selected].note) label.append(element("p", t.days[selected].note));
+        row.append(label, button("\u5907\u6CE8", () => openRecord(selected, t)), button("\u64A4\u9500\u8BB0\u5F55", () => {
           const next = structuredClone(state);
           next.tasks.find((x) => x.id === t.id).days[selected] = { done: false, time: Math.max(Date.now(), t.days[selected].time + 1) };
           save(next);
@@ -673,7 +794,7 @@
     if (page !== "home") return;
     const week = Number($("week").value);
     $("next").disabled = selected.slice(0, 7) >= now().slice(0, 7);
-    const [y, m, d] = selected.split("-").map(Number);
+    const [y, m] = selected.split("-").map(Number);
     const focus = state.tasks.find((t) => t.id === focusId);
     const start = new Date(y, m - 1, 1);
     const count = new Date(y, m, 0).getDate();
@@ -705,28 +826,17 @@
       $("calendar").append(b);
     }
     const tasks = [...state.tasks];
-    const latest = (t) => Object.keys(t.days).filter((d2) => t.days[d2].done).sort().pop() || "";
+    const latest = (t) => Object.keys(t.days).filter((d) => t.days[d].done).sort().pop() || "";
     if ($("order").value === "recent") tasks.sort((a, b) => latest(b).localeCompare(latest(a)));
     if ($("order").value === "name") tasks.sort((a, b) => a.name.localeCompare(b.name, "zh"));
-    $("list").replaceChildren();
-    if (!tasks.length) $("list").textContent = "\u4ECA\u5929\u505A\u4E86\u4EC0\u4E48\uFF1F\u8BB0\u4E0B\u7B2C\u4E00\u4EF6\u4E8B\u5427\u3002";
-    for (const t of tasks) {
-      const row = document.createElement("article");
-      const toggle = () => {
-        focusId = focusId === t.id ? null : t.id;
-        render();
-        window.scrollTo(0, 0);
-      };
-      if (focusId === t.id) row.className = "focused";
-      row.append(button(t.name, toggle), button(focusId === t.id ? "\u5168\u90E8\u8BB0\u5F55" : "\u67E5\u770B\u65E5\u5386 \u203A", toggle));
-      $("list").append(row);
-    }
+    renderTasks(tasks);
   }
   for (const [id, delta] of [["prev", -1], ["next", 1]]) $(id).onclick = () => {
     const [y, m] = selected.split("-").map(Number);
     selected = key(new Date(y, m - 1 + delta, 1));
     if (selected > now()) selected = now();
     render();
+    enter($("calendar"), delta * 15);
   };
   $("today").onclick = () => {
     selected = now();
@@ -736,44 +846,152 @@
     focusId = null;
     render();
   };
-  function openRecord(date) {
+  var editing;
+  var initial;
+  var groupInput = $("group");
+  var groupList = $("knownGroups");
+  var activeGroup = -1;
+  function closeGroups() {
+    groupList.hidden = true;
+    groupInput.setAttribute("aria-expanded", "false");
+    groupInput.removeAttribute("aria-activedescendant");
+    activeGroup = -1;
+  }
+  function highlightGroup(index) {
+    activeGroup = index;
+    const el = groupList.children[index];
+    for (const option of groupList.children) option.classList.toggle("highlight", option === el);
+    groupInput.setAttribute("aria-activedescendant", el.id);
+    el.scrollIntoView({ block: "nearest" });
+  }
+  function openGroups(filter = "") {
+    closeGroups();
+    groupList.replaceChildren();
+    const names = new Set(state.tasks.map((t) => t.group?.value).filter(Boolean));
+    for (const name of ["", ...names]) {
+      if (filter && !name.toLowerCase().includes(filter.toLowerCase())) continue;
+      const option = element("div", name || "\u672A\u5206\u7EC4");
+      option.id = "group-option-" + groupList.childElementCount;
+      option.setAttribute("role", "option");
+      option.setAttribute("aria-selected", name === groupInput.value);
+      option.onclick = () => {
+        groupInput.value = name;
+        closeGroups();
+        groupInput.focus();
+      };
+      groupList.append(option);
+    }
+    if (!groupList.childElementCount) return;
+    groupList.hidden = false;
+    groupInput.setAttribute("aria-expanded", "true");
+    groupList.scrollIntoView({ block: "nearest" });
+  }
+  $("toggleGroup").onclick = () => {
+    groupInput.focus();
+    if (groupList.hidden) openGroups();
+    else closeGroups();
+  };
+  groupInput.onclick = () => openGroups();
+  groupInput.oninput = () => openGroups(groupInput.value.trim());
+  groupInput.onkeydown = (e) => {
+    if (e.key === "Escape" && !groupList.hidden) {
+      e.preventDefault();
+      closeGroups();
+    }
+    if (e.isComposing) return;
+    if (["ArrowDown", "ArrowUp"].includes(e.key)) {
+      e.preventDefault();
+      if (groupList.hidden) openGroups();
+      const n = groupList.childElementCount;
+      highlightGroup(e.key === "ArrowDown" ? (activeGroup + 1) % n : activeGroup <= 0 ? n - 1 : activeGroup - 1);
+    }
+    if (e.key === "Enter" && activeGroup >= 0) {
+      e.preventDefault();
+      groupList.children[activeGroup].click();
+    }
+    if (e.key === "Tab") closeGroups();
+  };
+  document.addEventListener("pointerdown", (e) => {
+    if (!e.target.closest(".picker")) closeGroups();
+  });
+  $("create").addEventListener("close", closeGroups);
+  function fillTask(t) {
+    closeGroups();
+    $("group").value = t?.group?.value || "";
+    $("note").value = t?.note?.value || "";
+    initial = { group: $("group").value, note: $("note").value };
+  }
+  function openRecord(date, t = null) {
+    $("name").setCustomValidity("");
     target = date;
-    $("from").textContent = "\u8BB0\u4E00\u4EF6\u4E8B \xB7 " + date;
-    $("name").value = "";
+    editing = t?.id;
+    $("from").textContent = t ? date ? "\u7F16\u8F91\u5F53\u5929\u5907\u6CE8 \xB7 " + date : "\u7F16\u8F91\u4EFB\u52A1" : "\u8BB0\u4E00\u4EF6\u4E8B \xB7 " + date;
+    $("submitRecord").textContent = t ? "\u4FDD\u5B58\u4FEE\u6539" : "\u4FDD\u5B58\u8BB0\u5F55";
+    $("name").value = t?.name || "";
+    $("name").readOnly = !!t;
     $("choices").replaceChildren();
-    for (const t of state.tasks.filter((t2) => !t2.days[date]?.done)) {
-      const choice = button(t.name, () => {
-        $("name").value = t.name;
-        $("name").focus();
+    closeGroups();
+    $("groupLabel").hidden = $("noteLabel").hidden = !!(date && t);
+    $("dailyLabel").hidden = !date;
+    $("daily").value = t?.days[date]?.note || "";
+    fillTask(t);
+    if (!t) for (const x of state.tasks.filter((x2) => !x2.days[date]?.done)) {
+      const choice = button(x.name, () => {
+        $("name").value = x.name;
+        fillTask(x);
+        $("daily").focus();
       });
       choice.type = "button";
       $("choices").append(choice);
     }
     $("create").showModal();
+    if (t) $(date ? "daily" : "group").focus();
   }
+  $("name").oninput = () => {
+    const name = $("name").value.trim();
+    $("name").setCustomValidity("");
+    const t = state.tasks.find((x) => x.name === name);
+    if (t || initial.group || initial.note) fillTask(t);
+  };
   $("add").onclick = () => openRecord(now());
   $("record").onclick = () => openRecord(selected);
   $("cancel").onclick = () => $("create").close();
   $("newTask").onsubmit = (e) => {
     e.preventDefault();
     const name = $("name").value.trim();
-    if (!name) return;
     const next = structuredClone(state);
-    let t = next.tasks.find((x) => x.name === name);
+    let t = next.tasks.find((x) => editing ? x.id === editing : x.name === name);
+    if (!name || !editing && t?.days[target]?.done) {
+      $("name").setCustomValidity(name ? "\u8FD9\u4E00\u5929\u5DF2\u7ECF\u8BB0\u5F55\u8FC7\u4E86\uFF0C\u8BF7\u5728\u65E5\u671F\u8BE6\u60C5\u4E2D\u7F16\u8F91\u3002" : "\u8BF7\u8F93\u5165\u4EFB\u52A1\u540D");
+      $("name").reportValidity();
+      return;
+    }
     if (!t) {
       t = { id: crypto.randomUUID(), name, start: target, days: {} };
       next.tasks.push(t);
     }
-    $("create").close();
-    const old = t.days[target];
-    if (old?.done) return notify("\u8FD9\u4E00\u5929\u5DF2\u7ECF\u8BB0\u5F55\u8FC7\u4E86");
-    if (t.start > target) t.start = target;
-    t.days[target] = { done: true, time: Math.max(Date.now(), (old?.time || 0) + 1) };
-    if (page === "home") {
-      selected = target;
-      focusId = null;
+    if (!editing || !target) for (const field of ["group", "note"]) {
+      const value = $(field).value.trim();
+      if (value !== initial[field]) t[field] = { value, time: Math.max(Date.now(), (t[field]?.time || 0) + 1) };
     }
-    if (save(next)) notify("\u5DF2\u8BB0\u5F55 \xB7 " + name);
+    if (target) {
+      const old = t.days[target];
+      if (editing && !old?.done) {
+        $("create").close();
+        notify("\u8BB0\u5F55\u5DF2\u64A4\u9500");
+        return;
+      }
+      if (t.start > target) t.start = target;
+      t.days[target] = { done: true, note: $("daily").value.trim(), time: Math.max(Date.now(), (old?.time || 0) + 1) };
+      if (page === "home") {
+        selected = target;
+        focusId = null;
+      }
+    }
+    if (save(next)) {
+      $("create").close();
+      notify((editing ? "\u5DF2\u66F4\u65B0 \xB7 " : "\u5DF2\u8BB0\u5F55 \xB7 ") + name);
+    }
   };
   for (const id of ["url", "user"]) $(id).value = localStorage[id] || "";
   $("cloud").onclick = async () => {
